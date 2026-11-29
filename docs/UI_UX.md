@@ -2,11 +2,32 @@
 
 GhostForecast should feel like a research lab instrument. The forecast plot and its evidence take up the most space. Dark graphite surfaces, restrained amber, and a shaded stress window carry the Halloween influence. **Break your forecasts before reality does.** can appear once on the dataset screen. The rest of the interface uses plain terms for data, forecasts, and experiments.
 
-This plan follows the [PRD](PRD.md), [architecture](ARCHITECTURE.md), [statistical methods](STATISTICAL_METHODS.md), and [roadmap](ROADMAP.md). Kiro is the primary implementation agent. The [statistical review](#statistical-specification-review) identifies decisions to resolve before implementing the relevant milestone.
+This plan follows the [PRD](PRD.md), [architecture](ARCHITECTURE.md), [statistical methods](STATISTICAL_METHODS.md), and [roadmap](ROADMAP.md). The [design system](DESIGN_SYSTEM.md) specifies the shared tokens, components, and accessibility requirements. Kiro is the primary implementation agent. The [statistical review](#statistical-specification-review) identifies decisions to resolve before implementing the relevant milestone.
+
+## Visual references
+
+| Reference | Visual direction to carry forward |
+| --- | --- |
+| [Desktop Backtest](design/desktop-backtest.png) | Graphite sidebar, compact run summary, full-width chart, and an exact-values panel below it. |
+| [Mobile Stress test](design/mobile-stress-test.png) | Amber selection cues, a compact scenario form, one result comparison, an inline evidence panel, and bottom navigation. |
+
+The source PNGs are visual references. Their numbers, dates, scenario settings, and status badges are illustrative. Populate runtime results from computed data and runtime settings from the resolved configuration. Use the corrected layouts below for production labels, timing, and scope.
+
+### Mockup corrections
+
+| Reference detail | Corrected behavior |
+| --- | --- |
+| Desktop metrics and controls | The first slice shows **Pooled MAE (MW)**, **Scored forecasts**, and **Evaluation period**, with the fold count as context. Omit RMSE, MAPE, and per-row percentage error from this slice. Show the fixed **24-hour horizon** as metadata. Offer a model selector once there is more than one implemented result. |
+| Desktop fold 14 and two-day window | The 17 November issue is in calibration. For the pinned final schedule, fold 14 issues **8 Dec 2024, 00:00 UTC**. Its last available observation ends **7 Dec, 23:00 UTC** and its 24 target hours end from **8 Dec, 01:00 UTC** through **9 Dec, 00:00 UTC**, inclusive. Generate these labels from `issue_at`, `train_end_at`, and returned target points. The issue marker is a boundary. |
+| Desktop **Observed vs. Simulated** and exact-values table | In a clean backtest, label the series **Observed demand** and **Forecast**. The corresponding table shows hour ending UTC, observed demand, forecast, and optional absolute error in MW. Reserve **Simulated scoring target** for outcome shocks. |
+| Mobile +10%, +20%, +30% and 24-hour shock | Use **0%, +10%, +25%** for outcome shocks. A nonzero shock affects leads **7–12** at each issue. Show the selected fold's affected hour endings. For an issue on 10 Dec at 00:00 UTC, those ends are **07:00–12:00 UTC**. Historical outage instead masks **0, 6, or 24 available pre-issue hours**. At zero severity, show **No hours changed**. |
+| Mobile **Observed (shocked)** and comparison scope | Keep **Observed demand**, **Forecast**, and **Simulated scoring target** distinct. Outcome shocks hold the forecast and any interval fixed. Historical outages may change the forecast and use observed targets. Label the clean and stressed MAE summary **Full-run comparison** and label the chart with its selected fold and scope. An affected-lead MAE uses the identical lead subset in the clean reference. |
+| Mobile **Baseline**, **Survive**, and **Fail** | Label the same model's reference **Clean MAE**. Keep Seasonal Naive first as the benchmark model. For complete, matched results, **Within tolerance** means `stress MAE ≤ 1.25 × clean MAE` using unrounded scores. A genuine **+25.9%** increase would exceed that tolerance. Missing or incomplete results are **Unavailable**. Show the denominator and keep status tied to the full-run comparison. |
+| Mobile model list and navigation | Show available models and shipped destinations. The mockup's full model list is a later view. Use a single bottom navigation below the desktop breakpoint with a compact brand header. |
 
 ## Sitemap and navigation
 
-Use one React workspace with five views. Put the wordmark and view links across the desktop header. On narrow screens use one labeled **View** selector with the same labels and order. Use URL fragments and ordinary browser Back/Forward for view navigation. Keep selection and results in memory for the local demo. A bookmarked view with no loaded run displays its prerequisite and recovery action.
+Use one React workspace with five views. At 1024 CSS px and wider, put the wordmark and view links in a left sidebar. Below 1024 px, use a compact brand header and bottom navigation with the same destinations and order. The mobile labels **Matrix** and **Audit** lead to **Survival matrix** and **Investigator**. Use URL fragments and ordinary browser Back/Forward. Keep selection and results in memory for the local demo. A bookmarked view with no loaded run displays its prerequisite and recovery action.
 
 | View | Entry and purpose | Delivery |
 | --- | --- | --- |
@@ -29,25 +50,32 @@ Expose navigation for implemented views. Within those views, show what action un
 ## Layouts and screen acceptance
 
 ```text
-Desktop forecasting view
-┌ GhostForecast    Dataset   Backtest   Stress test   Survival matrix ┐
-│ Backtest          New England demand     Snapshot backtest · UTC   │
-│ Pooled MAE (MW)     Scored forecasts     Evaluation period         │
-├──────────────── Chart and exact values ───────────────┬───────────┤
-│ [Origin selector]  [Model when available]  [Reset]      │ Fold facts│
-│ Observed / Forecast                                    │ Issue UTC │
-│       Plotly time series and labeled issue marker      │ Last input│
-│ [Show data table]                                      │ Fold MAE  │
-└────────────────────────────────────────────────────────┴───────────┘
+Desktop Backtest
+GhostForecast   │ Backtest                        Fixed 24-hour horizon
+Dataset         │ Pooled MAE (MW) | Scored forecasts | Evaluation period
+Backtest        │ [Previous] [Fold by issue time (UTC)] [Next]
+Stress test     │ Issue time | Last available hour | Scored hour endings
+Survival matrix │ Observed demand and Forecast (MW)           [Reset view]
+Investigator    │ [Chart with issue boundary and 24 scored hour endings]
+                │ [Show exact values]
 
-Mobile reading order
-Heading → View selector → Run context → Metric strip → Fold controls
-→ Chart and legend → Fold facts → Show data table → Next action
+Mobile Stress test
+GhostForecast
+Stress test / New England hourly demand
+[Outcome shock] [Historical outage]
+Demand increase [0%] [+10%] [+25%]
+Affected window / Leads 7–12 for this nonzero preset
+Scoring target / Simulated scoring target
+[Run stress test]
+Full-run comparison / Clean MAE | Stressed MAE | Tolerance result
+Selected fold / Observed demand | Forecast | Simulated scoring target
+[Show exact values]
+Dataset | Backtest | Stress test | Matrix | Audit
 ```
 
 | Screen | Layout and components | Acceptance criteria |
 | --- | --- | --- |
-| **Dataset** | Left-aligned heading, dataset choice and primary action. Use a definition list for source, series, unit, frequency, fixture bounds, and vintage. Place a compact evaluation summary below it on mobile and beside it on desktop. | One demo choice is preselected and keyboard-operable. Proposed metadata is distinguishable from verified data. **Run baseline** calls the existing baseline API once per activation. Missing or invalid data gives an actionable retry state. Verified source, unit, and vintage are visible after success. |
+| **Dataset** | Left-aligned heading, dataset choice and primary action. Use a definition list for source, series, unit, frequency, fixture bounds, and vintage. Place a compact evaluation summary below it on mobile and beside it on desktop. | One demo choice is preselected and keyboard-operable. Proposed metadata is distinguishable from verified data. **Run baseline** calls the planned baseline API once per activation. Missing or invalid data gives an actionable retry state. Verified source, unit, and vintage are visible after success. |
 | **Backtest** | Compact metric strip, one plot, fold selector, and fold facts panel. Make **Show data table** available alongside the plot, with a methods disclosure for timing and provenance. | A validated run shows API-derived MAE, fold count, score count, and final dates. The planned fixture yields 28 origins and 672 scored forecasts. The selector switches to that day's 24 aligned points and updates facts and the data table. Issue time, last input, MW, and UTC are visible. If a later model is unavailable, its state and reason are explicit. |
 | **Stress test** | A narrow control form beside the shared plot and summary. Below it show the scenario window, comparison scope, and interpretation. On mobile, stack the form above the result. | Each preset displays units, affected window, and the scoring target before execution. A submission locks the configuration for that request. Unsaved edits cannot relabel the visible result. Outcome mode keeps prediction values fixed and labels simulated targets. Input mode shows the untouched observed targets, clean and corrupted-input forecasts, and the pre-issue window. Zero severity matches the control. |
 | **Survival matrix** | Full-width semantic table with an inline details section below it. Use a scenario-first view on mobile. | Seasonal Naive remains visible. Each cell shows MAE, count, delta, and explicit status as applicable. A keyboard or touch action opens its details with the correct clean and peer references. Missing or failed comparisons are unavailable, zero clean MAE handles percentage safely, and close resolves focus back to the cell. |
@@ -92,32 +120,19 @@ Keep presets fixed for the benchmark. Start with the two nonzero severities per 
 
 Announce loading and selection updates without moving focus. Focus a required decision only when the next action depends on it. Avoid flashing, animated plots, full-screen blocking overlays, and indefinite decorative motion.
 
-## Design system and responsive rules
+## Responsive acceptance
 
-| Token | Value and use |
-| --- | --- |
-| Canvas / surface / raised surface | `#11161D` / `#19212B` / `#232D39`. Use thin dividers at information boundaries and one raised surface for an active detail panel. |
-| Text / secondary text | `#F0F2F5` / `#AAB6C4`. Use the secondary tone for axes, source dates, and explanatory text that remains necessary to read. |
-| Action / focus | `#E8B578` amber with `#11161D` button text. Use a solid visible focus ring with an offset. Use `#718399` for meaningful control outlines. |
-| Data marks | `#E5ECF4` observed, `#79D4D1` forecast, `#E8B578` simulated target, `#C5ACF2` corrupted-input forecast. Distinguish series by labels, dashes, or markers as well as hue. |
-| States | `#9ED5BC` within tolerance, `#F2AAA3` exceeds tolerance or error with distinct text, `#AAB6C4` unavailable. |
-| Typography | Instrument Sans with a system sans-serif fallback. Use one family throughout navigation, labels, and Plotly. Use tabular numerals for metrics and right-align numbers in tables. Page heading 32/40 px desktop, 26/34 px mobile. Section title 20/28 px. Body 16/24 px and supporting text 14/20 px. Keep prose left-aligned and about 72 characters wide. |
-| Spacing and shape | 4 px base with 8, 12, 16, 24, 32, and 48 px spacing steps. Use 6 px corners on controls and thin borders. Give interactive elements at least 44 px of height and width when standalone. |
-
-- **Desktop, 1024 px and up.** Use a centered canvas up to 1360 px with 32 px gutters. Give charts roughly three quarters of the Backtest content width. Use a 280–320 px side region for fold facts or the Stress test form and a chart around 400 px tall. Let the matrix use the full content width.
-- **Tablet, 768–1023 px.** Reduce gutters to 24 px. Stack fold facts and forms as width requires. Keep the matrix in scenario-first mode until it can display all columns with legible labels.
-- **Mobile, 320–767 px.** Use 16 px gutters, single-column reading order, full-width controls, and a chart around 280 px tall with fewer ticks. Wrap labels and keep units visible. Confine unavoidable scroll for exact-value tables to their own labeled region. Ensure browser zoom and font enlargement keep the primary action and evidence links usable.
-- **Cross-screen acceptance.** Verify at 320, 390, 768, and 1280 CSS px with no clipped controls or page-level overflow. Verify keyboard-only Dataset → Backtest → Stress test → Matrix → Investigator when those views ship, including focus return from details and actionable errors. Target 4.5:1 contrast for normal text and 3:1 for meaningful control outlines and data marks against their backgrounds. Provide visible labels and a keyboard or touch path to every value. Respect reduced-motion preferences. [WCAG 2.2](https://www.w3.org/TR/WCAG22/)
+Use the [design system](DESIGN_SYSTEM.md#responsive-behavior) for breakpoint layouts and reusable components. Verify at 320, 390, 768, 1024, and 1280 CSS px. Check that bottom navigation and side panels leave focused elements visible, plot and table values are reachable, and the selected context survives view changes. Test the shipped journey using a keyboard, including error recovery and focus return from evidence details. See the [accessibility requirements](DESIGN_SYSTEM.md#accessibility-requirements).
 
 ## Solo implementation sequence
 
-1. **Vertical slice.** Build a shell, dataset choice, metric strip, fold picker, one reusable Plotly chart, and its table. Use the existing `GET /api/v1/demo/baseline`. The screen can show planned fixture details before the request and verified metadata after it. A dataset catalog, upload flow, and separate readiness API can wait.
+1. **Vertical slice.** Build a shell, dataset choice, metric strip, fold picker, one reusable Plotly chart, and its table against the planned `GET /api/v1/demo/baseline` contract. The screen can show planned fixture details before the request and verified metadata after it. A dataset catalog, upload flow, and separate readiness API can wait.
 2. **Minimum demo.** Reuse the chart for the two presets. Add the matrix and inline details with Seasonal Naive and the first working challenger. Run scenarios on demand or serve computed, versioned preset runs if live runtime is too slow. Use an HTML table, simple controls, and one plot on screen at a time.
 3. **Later evidence.** Add interval controls when calibration exists, and additional models as they are validated. Add computed investigator summaries before any provider. For these later views, agree backend fields for explicit observed and scored outcomes, affected lead and history bounds, clean-run identity, expected/valid counts, coverage, and evidence IDs. Keep scores and threshold decisions server-side.
 
 ## Statistical specification review
 
-The described development, calibration, and final periods are chronologically consistent under the assumed lag. At issue time `c`, training ends at `c − 1h` and leads 1–24 score `c + 1h` through `c + 24h`. These are adapter steps 2–25. The separate periods leave a one-day gap for labels to mature. There are 28 final origins and 672 planned scored rows, and `n = 30` gives the 28th ordered residual at nominal 90%. These are protocol checks. The EIA file's completeness remains unverified.
+The described development, calibration, and final periods are chronologically consistent under the assumed lag. At issue time `c`, training ends at `c − 1h` and leads 1–24 score `c + 1h` through `c + 24h`. These are adapter steps 2–25. The separate periods leave a one-day gap for labels to mature. There are 28 final origins and 672 planned scored rows, and `n = 30` gives the 28th ordered residual at nominal 90%. These are protocol checks. The [pinned EIA fixture](../data/demo/electricity_isne_hourly_v1.json) has been checked for hourly completeness, and its point-in-time vintages remain unverified.
 
 | Finding | Decision or resolution for Kiro |
 | --- | --- |
@@ -129,4 +144,4 @@ The described development, calibration, and final periods are chronologically co
 | **Conformal coverage and interval width need careful labels.** Lead-specific residuals are serially dependent and the final sample is small. For a fixed complete set of leads and symmetric frozen radii, mean width is unchanged across these stress modes. | Report coverage as empirical, with numerator, denominator, and scope. Show nominal 90% as a per-lead target and avoid claims of joint day-ahead or under-shift coverage. Label the unchanged width as a consequence of using the clean calibration radii. If required rows are missing, leave the full-run interval comparison unavailable. [Time-series conformal research](https://proceedings.mlr.press/v162/zaffran22a.html) |
 | **Averages and threshold labels can hide missingness or mislead across reference models.** Stress can reduce MAE by moving simulated outcomes closer to the forecast. A model can stay within its own tolerance and still be less accurate than Seasonal Naive. | Pair clean and stressed runs on identical origin and lead keys using the targets specified for each mode. Compare challengers and Seasonal Naive on the same scenario and scoring targets. Keep all-lead and affected-lead results labeled, show signed deltas, and describe the tolerance as relative to the model's clean error. Leave paired results unavailable on incomplete rows. |
 | **UTC seasonality and local demand rhythms can diverge.** The calibration block spans New England's fall clock change. A 168-hour UTC lag can temporarily pair different local hours around that transition. | Keep the declared UTC benchmark and verify that ingestion preserves continuous hourly UTC timestamps through the transition. Document the fixed UTC season and treat local-calendar features as a development-period decision. |
-| **Data and delivery assumptions remain open.** The fixture header, actual demand unit, coverage, redistribution decision, cold run time, and optional AI provider are pending. | Validate the source and pin the fixture before scoring. If a replacement period is needed, apply a documented coverage rule before looking at accuracy. Measure the first challenger and choose live or generated results. Keep provider approval independent of the computed audit path. |
+| **Delivery decisions remain open.** The fixture is pinned with ISO New England actual demand in MW and continuous UTC timestamps. Redistribution, cold run time, and the optional AI provider remain open. | Use the pinned fixture for scoring. If a replacement period is needed, apply a documented coverage rule before looking at accuracy. Measure the first challenger and choose live or generated results. Keep provider approval independent of the computed audit path. |
