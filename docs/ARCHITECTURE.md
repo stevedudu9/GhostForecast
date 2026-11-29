@@ -45,6 +45,8 @@ Add `scenarios.py`, `calibration.py`, and `investigator.py` when their functions
 
 `GET /api/v1/demo/survival` returns the matrix and robustness summaries. `GET /api/v1/demo/survival/{model_id}/{scenario_id}` returns the matching typed run and Seasonal Naive evidence. Both validate the pinned fixture and inspect saved artifacts without acquiring model fit locks. Missing, unreadable and known failed results have explicit cell states. Fit failures stay visible for the lifetime of the API process. Successful results persist in the local benchmark cache.
 
+`calibration.py` saves the earlier clean rolling-fit rows and derived lead radii under a separate run identity. `intervals.py` scores each saved point run against its scenario target. The matrix includes interval metrics and `GET /api/v1/demo/survival/{model_id}/{scenario_id}/intervals` supplies fold bounds and calibration provenance. These reads leave fitting to the local calibration command and keep point results usable when intervals are unavailable.
+
 ## Electricity fixture
 
 1. Download the official EIA-930 **Balance** CSV for **July–December 2024** from the Hourly Electric Grid Monitor under **Download Data → Six-Month Files**. Select the ISO New England balancing authority (`ISNE`), the hour-ending UTC field, and actual demand. Verify the delivered headers and unit before pinning the extraction. The EIA publishes hourly integrated values and distinguishes actual demand from day-ahead demand forecasts. [EIA-930 format and downloads](https://www.eia.gov/electricity/930-content/about.html)

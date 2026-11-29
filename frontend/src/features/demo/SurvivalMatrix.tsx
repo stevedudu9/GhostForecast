@@ -1,15 +1,17 @@
 import { useEffect, useRef, useState } from "react";
 import {
-  fetchSurvivalMatrix, matrixMetrics, matrixValue, scenarioFamilies,
+  fetchSurvivalMatrix, isIntervalMetric, matrixMetrics, matrixValue, scenarioFamilies,
   type MatrixCell, type MatrixMetric, type MatrixRow, type MatrixScenario, type SurvivalMatrixRun,
 } from "../../api/survival";
+import { intervalReliabilityNote } from "../../api/intervals";
 import MatrixEvidence from "./MatrixEvidence";
 import { duration } from "./ModelComparison";
 import { metric, number, signedMetric } from "./format";
 
 function metricText(value: number | null, selected: MatrixMetric) {
   if (value === null) return "—";
-  if (selected === "mae") return metric(value);
+  if (selected === "mae" || selected === "winkler") return metric(value);
+  if (selected === "coverage") return `${metric(value)}%`;
   return `${signedMetric(value)}${selected === "degradation" ? "%" : ""}`;
 }
 
@@ -19,7 +21,8 @@ function cellStatus(cell: MatrixCell) {
   return cell.scores.within_tolerance ? "Within tolerance" : "Exceeds tolerance";
 }
 
-function magnitude(value: number, selected: MatrixMetric) {
+function magnitude(value: number, selected: MatrixMetric, nominal: number) {
+  if (selected === "coverage") return Math.abs(value - nominal);
   return selected === "signed_error" ? Math.abs(value) : value;
 }
 
@@ -138,14 +141,21 @@ export default function SurvivalMatrix() {
     else scenarioSelect.current?.focus();
   }
 
+  const intervalMode = isIntervalMetric(selectedMetric);
+  const nominal = data?.nominal_interval_percent ?? 0;
   const readyValues = data?.rows.flatMap((row) => row.cells.flatMap((cell) => {
-    const value = matrixValue(cell.scores, selectedMetric);
-    return value === null ? [] : [magnitude(value, selectedMetric)];
+    const value = matrixValue(cell.scores, selectedMetric, data.uncertainty[row.model_id]?.[cell.scenario_id]);
+    return value === null ? [] : [magnitude(value, selectedMetric, nominal)];
   })) ?? [];
   const low = Math.min(...readyValues);
   const high = Math.max(...readyValues);
   const metricChoice = matrixMetrics.find((option) => option.id === selectedMetric) ?? matrixMetrics[0];
   const visibleScenario = mobileScenario ?? data?.scenarios.find((scenario) => !scenario.is_control)?.id ?? "clean";
+  const bestIntervalValues = intervalMode ? data?.scenarios.map((scenario, index) =>
+    Math.min(...data.rows.flatMap((row) => {
+      const value = matrixValue(row.cells[index].scores, selectedMetric, data.uncertainty[row.model_id]?.[scenario.id]);
+      return value === null ? [] : [magnitude(value, selectedMetric, nominal)];
+    }))) : undefined;
 
   return (
     <>
@@ -169,6 +179,7 @@ export default function SurvivalMatrix() {
           </div>
           <p className="matrix-rule"><strong>{number((data.mae_tolerance_multiplier - 1) * 100)}% deterioration tolerance</strong>
             <span className="secondary">Stressed MAE ≤ {data.mae_tolerance_multiplier} × clean MAE</span></p>
+          {intervalMode && <p className="secondary matrix-scope">Nominal {number(nominal)}% per lead. {intervalReliabilityNote}</p>}
           <div className="matrix-select matrix-scenario-select">
             <label htmlFor="matrix-scenario">Scenario</label>
             <select ref={scenarioSelect} id="matrix-scenario" value={visibleScenario}
@@ -196,30 +207,40 @@ export default function SurvivalMatrix() {
                 <th scope="row">{modelHeading(row)}</th>
                 {data.scenarios.map((scenario, index) => {
                   const cell = row.cells[index];
-                  const value = matrixValue(cell.scores, selectedMetric);
+                  const uncertainty = data.uncertainty[row.model_id]?.[scenario.id];
+                  const value = matrixValue(cell.scores, selectedMetric, uncertainty);
                   const text = metricText(value, selectedMetric);
-                  const best = data.leaders[scenario.id][selectedMetric].includes(row.model_id);
-                  const status = cellStatus(cell);
+                  const best = intervalMode
+                    ? value !== null && bestIntervalValues?.[index] === magnitude(value, selectedMetric, nominal)
+                    : data.leaders[scenario.id][selectedMetric].includes(row.model_id);
+                  const status = intervalMode
+                    ? uncertainty?.metrics ? "Intervals scored" : uncertainty?.status === "unavailable" ? "Unavailable" : "Not prepared"
+                    : cellStatus(cell);
                   const level = value === null ? undefined : high > low
-                    ? Math.min(4, Math.floor(5 * (magnitude(value, selectedMetric) - low) / (high - low))) : 0;
+                    ? Math.min(4, Math.floor(5 * (magnitude(value, selectedMetric, nominal) - low) / (high - low))) : 0;
                   const selected = selection?.row.model_id === row.model_id && selection?.scenario.id === scenario.id;
                   return <td key={scenario.id} className={scenario.id === visibleScenario ? "" : "matrix-off-mobile"}>
                     <button type="button" className="matrix-cell" aria-expanded={selected} data-scenario={scenario.id} data-heat={level}
                       aria-controls={selected ? "matrix-evidence" : undefined}
-                      aria-label={`${modelHeading(row)}, ${scenarioFamilies[scenario.family]} ${scenario.label}, ${metricChoice.label} ${value === null ? "unavailable" : text + (selectedMetric === "degradation" ? "" : ` ${data.dataset.unit}`)}, ${status}.${best ? " Best available." : ""} Inspect evidence`}
+                      aria-label={`${modelHeading(row)}, ${scenarioFamilies[scenario.family]} ${scenario.label}, ${metricChoice.label} ${value === null ? "unavailable" : text + (selectedMetric === "degradation" || selectedMetric === "coverage" ? "" : ` ${data.dataset.unit}`)}, ${status}.${best ? " Best available." : ""} Inspect evidence`}
                       onClick={(event) => {
                         trigger.current = event.currentTarget;
                         setMobileScenario(scenario.id);
                         setSelection({ row, cell, scenario });
                       }}>
                       <span className="matrix-value">{text}{best && <span className="matrix-best">Best</span>}</span>
-                      {cell.scores && scenario.family !== "clean" && <span className="matrix-delta">
+                      {!intervalMode && cell.scores && scenario.family !== "clean" && <span className="matrix-delta">
                         {selectedMetric === "mae"
                           ? `${signedMetric(cell.scores.mae_change_mw)} MW${cell.scores.degradation_percent === null ? "" : ` · ${metricText(cell.scores.degradation_percent, "degradation")}`}`
                           : `MAE ${metric(cell.scores.mae_mw)} MW`}</span>}
-                      {cell.scores && scenario.family !== "clean" && <span className="matrix-mobile-clean">Clean MAE {metric(cell.scores.clean_mae_mw)} MW</span>}
-                      <span className="matrix-cell-status" data-tolerance={cell.scores?.within_tolerance ?? undefined}>{status}</span>
-                      <span className="matrix-count">{number(cell.score_count)}{cell.status === "ready" ? "" : ` / ${number(data.expected_score_count)}`} scores</span>
+                      {!intervalMode && cell.scores && scenario.family !== "clean" && <span className="matrix-mobile-clean">Clean MAE {metric(cell.scores.clean_mae_mw)} MW</span>}
+                      {intervalMode && uncertainty?.metrics && <span className="matrix-delta">
+                        {selectedMetric === "coverage" ? `Shortfall ${metric(uncertainty.metrics.coverage_deficit_pp)} pp`
+                          : `Width ${metric(uncertainty.metrics.mean_width_mw)} ${data.dataset.unit}`}</span>}
+                      <span className="matrix-cell-status" data-tolerance={intervalMode ? undefined : (cell.scores?.within_tolerance ?? undefined)}>{status}</span>
+                      <span className="matrix-count">{intervalMode
+                        ? uncertainty?.metrics ? `${number(uncertainty.metrics.covered_count)} / ${number(uncertainty.metrics.score_count)} covered` : "No interval scores"
+                        : `${number(cell.score_count)}${cell.status === "ready" ? "" : ` / ${number(data.expected_score_count)}`} scores`}</span>
                     </button>
                   </td>;
                 })}
@@ -227,7 +248,8 @@ export default function SurvivalMatrix() {
             </table>
           </div>
           <p className="matrix-key secondary"><span className="matrix-swatches" aria-hidden="true"><i /><i /><i /><i /><i /></span>
-            <span>{metricChoice.description} Best marks the leading available value in each scenario. MAE and signed error use {data.dataset.unit}.</span></p>
+            <span>{metricChoice.description} Best marks the leading available value in each scenario.
+              {selectedMetric === "coverage" ? "" : ` ${metricChoice.label} ${selectedMetric === "degradation" ? "uses percent" : `uses ${data.dataset.unit}`}.`}</span></p>
           <p className="secondary matrix-scope">Outcome shocks change the scoring target. Historical outages change the inputs used to make the forecast.
             {" "}Retrospective snapshot with an assumed {data.availability_lag_hours}-hour publication lag.</p>
           {!data.rows.some((row) => row.cells[0].status === "ready") && <p className="matrix-scope">

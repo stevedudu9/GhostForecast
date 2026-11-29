@@ -1,13 +1,15 @@
+import type { ModelId } from "../../api/baseline";
 import type { HistoricalOutageRun, OutagePreset } from "../../api/historicalOutage";
 import { outageLabel } from "../../api/historicalOutage";
 import FoldPicker from "./FoldPicker";
 import ForecastChart from "./ForecastChart";
 import { metric, number, signedMetric, timeUtc } from "./format";
 
-export default function OutageResults({ result, preset, unit, modelLabel, foldIndex, setFoldIndex }: {
+export default function OutageResults({ result, preset, unit, model, modelLabel, foldIndex, setFoldIndex }: {
   result: HistoricalOutageRun;
   preset: OutagePreset;
   unit: string;
+  model: ModelId;
   modelLabel?: string;
   foldIndex: number;
   setFoldIndex: (index: number) => void;
@@ -47,7 +49,8 @@ export default function OutageResults({ result, preset, unit, modelLabel, foldIn
       <p className="stress-chart-note">{control
         ? "Zero-hour control. The clean forecast is reused. Both scores use the original observed demand."
         : "Both forecasts are scored against the original observed demand. Open Available history to see the masked inputs and fill values."}</p>
-      <ForecastChart key={`${result.run_id}:${fold.issue_at}`} fold={fold} unit={unit} />
+      <ForecastChart key={`${result.run_id}:${fold.issue_at}`} fold={fold} unit={unit}
+        intervals={{ model, scenarioId: `outage_${config.preset}`, pointRunId: result.run_id }} />
       <details className="panel exact-values">
         <summary>Available history <span>Fold {foldIndex + 1}</span></summary>
         {control ? <p className="history-note">The zero-hour control uses the complete available history.</p> : (

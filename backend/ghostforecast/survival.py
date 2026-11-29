@@ -1,11 +1,13 @@
-from dataclasses import dataclass
+from dataclasses import dataclass, field
 from datetime import datetime
 from math import fsum
 from typing import Literal
 
+from .calibration import NOMINAL_PERCENT, CalibrationResults
 from .comparison import EXPECTED_SCORES, DemoModelResults, EvaluatedModel, ModelExecution, score_shock
 from .data import DatasetMetadata, DemoDataset
 from .evaluation import CONFIG, FINAL_ORIGINS, BaselineRun
+from .intervals import IntervalEvaluation, evaluate_intervals
 from .models import MODEL_ADAPTERS, ModelId
 from .outages import HistoricalOutageRun, InputOutagePreset
 from .scenarios import MAE_TOLERANCE_MULTIPLIER, OutcomeShockRun, OutcomeShockSeverity
@@ -100,6 +102,8 @@ class SurvivalMatrix:
     scenarios: tuple[MatrixScenario, ...]
     rows: tuple[MatrixRow, ...]
     leaders: dict[str, dict[Metric, tuple[ModelId, ...]]]
+    nominal_interval_percent: float = NOMINAL_PERCENT
+    uncertainty: dict[ModelId, dict[str, IntervalEvaluation]] = field(default_factory=dict)
 
 
 @dataclass(frozen=True)
@@ -208,17 +212,39 @@ def _resolve(
     ), run
 
 
-def build_survival_matrix(dataset: DemoDataset, store: DemoModelResults) -> SurvivalMatrix:
+def build_survival_matrix(
+    dataset: DemoDataset, store: DemoModelResults, calibrations: CalibrationResults | None = None,
+) -> SurvivalMatrix:
     rows = []
+    uncertainty = {}
     for model, adapter in MODEL_ADAPTERS.items():
         clean = store.cached_model(dataset, model)
-        cells = tuple(_resolve(dataset, store, model, scenario, clean)[0] for scenario in SCENARIOS)
+        resolved = tuple(_resolve(dataset, store, model, scenario, clean) for scenario in SCENARIOS)
+        cells = tuple(cell for cell, _ in resolved)
+        if calibrations is not None:
+            profile = calibrations.cached(dataset, model)
+            uncertainty[model] = {
+                cell.scenario_id: evaluate_intervals(
+                    run, profile, point_status=cell.status, point_reason=cell.reason, include_folds=False,
+                )
+                for cell, run in resolved
+            }
         rows.append(MatrixRow(model, adapter.label, cells, summarize_robustness(cells)))
     model_rows = tuple(rows)
     return SurvivalMatrix(
         dataset.metadata, len(FINAL_ORIGINS), CONFIG.horizon_hours, CONFIG.availability_lag_hours,
         EXPECTED_SCORES, MAE_TOLERANCE_MULTIPLIER, SCENARIOS, model_rows,
         {scenario.id: metric_leaders(model_rows, index) for index, scenario in enumerate(SCENARIOS)},
+        uncertainty=uncertainty,
+    )
+
+
+def survival_intervals(
+    dataset: DemoDataset, store: DemoModelResults, calibrations: CalibrationResults, model: ModelId, scenario: MatrixScenario,
+) -> IntervalEvaluation:
+    cell, run = _resolve(dataset, store, model, scenario, store.cached_model(dataset, model))
+    return evaluate_intervals(
+        run, calibrations.cached(dataset, model), point_status=cell.status, point_reason=cell.reason,
     )
 
 

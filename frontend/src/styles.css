@@ -261,6 +261,13 @@ h2 { font-size: 20px; line-height: 28px; font-weight: 650; }
 .forecast-swatch { border-color: #79d4d1; border-top-style: dashed; }
 .reset-button { font-size: 14px; padding: 5px 10px; }
 .forecast-plot { height: 350px; width: 100%; min-width: 0; }
+.interval-swatch { display: inline-block; width: 19px; height: 9px; border-block: 1px dotted #79d4d1; background: #29434a; }
+.interval-swatch-outage { border-color: #c5acf2; background: #372e4d; }
+.interval-status { padding: 10px 4px 4px; border-top: 1px solid var(--rule); color: var(--secondary); font-size: 14px; }
+.interval-status strong { color: var(--text); }
+.interval-status summary, .interval-values summary { min-height: 44px; padding-block: 10px; }
+.interval-status .button { margin-top: 6px; }
+.interval-values .table-scroll { margin-inline: 0; }
 .chart-status { padding: 8px 4px; color: var(--secondary); }
 .chart-status button { margin-top: 8px; }
 

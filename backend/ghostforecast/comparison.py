@@ -72,7 +72,8 @@ FitResult = TypeVar("FitResult")
 
 
 def _measure_fit(
-    dataset: DemoDataset, model_id: ModelId, fit: Callable[[], FitResult],
+    dataset: DemoDataset, model_id: ModelId, fit: Callable[[], FitResult], *,
+    expected_scores: int = EXPECTED_SCORES,
 ) -> tuple[ModelExecution, FitResult | None]:
     messages: tuple[str, ...] = ()
     failure = None
@@ -104,7 +105,7 @@ def _measure_fit(
     execution = ModelExecution(
         model_id, MODEL_ADAPTERS[model_id].label, dataset.metadata.sha256,
         "ready" if run is not None else "unavailable", (perf_counter() - start) * 1000,
-        failure.completed_score_count if failure else EXPECTED_SCORES, EXPECTED_SCORES,
+        failure.completed_score_count if failure else expected_scores, expected_scores,
         failure.issue_at if failure else None, messages, failure_reason,
     )
     return execution, run

@@ -75,7 +75,8 @@ function BacktestEvidence({ run, foldIndex, setFoldIndex }: {
         <div><dt>Fold MAE</dt><dd>{metric(fold.mae_mw)} {run.dataset.unit}</dd></div>
       </FoldPicker>
 
-      <ForecastChart key={`${run.run_id}:${fold.issue_at}`} fold={fold} unit={run.dataset.unit} />
+      <ForecastChart key={`${run.run_id}:${fold.issue_at}`} fold={fold} unit={run.dataset.unit}
+        intervals={{ model: run.config.model_id, scenarioId: "clean", pointRunId: run.run_id }} />
 
       <details open className="panel exact-values">
         <summary>Exact values <span>Fold {foldIndex + 1}</span></summary>

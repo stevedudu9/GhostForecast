@@ -132,7 +132,7 @@ export default function StressTest({
               {outageEntries && <ModelComparison kind="outage" entries={outageEntries}
                 label={completedOutage === undefined ? undefined : outageLabel(completedOutage)} />}
               {outageResult ? (
-                <OutageResults result={outageResult} preset={outagePreset} modelLabel={modelLabel}
+                <OutageResults result={outageResult} preset={outagePreset} model={model} modelLabel={modelLabel}
                   unit={unit} foldIndex={foldIndex} setFoldIndex={setFoldIndex} />
               ) : (
                 <section className="panel empty-backtest" aria-label="Historical outage result">
@@ -177,7 +177,8 @@ export default function StressTest({
                   <p className="stress-chart-note">{result.config.severity_percent === 0
                     ? "Zero shock. The simulated scoring targets coincide with observed demand."
                     : `Amber marks the simulated scoring target at leads ${result.config.first_affected_lead}–${result.config.last_affected_lead}. The observations and forecast are unchanged.`}</p>
-                  <ForecastChart key={`${result.run_id}:${fold.issue_at}`} fold={fold} unit={unit} />
+                  <ForecastChart key={`${result.run_id}:${fold.issue_at}`} fold={fold} unit={unit}
+                    intervals={{ model, scenarioId: `outcome_${result.config.severity_percent}`, pointRunId: result.run_id }} />
 
                   <details className="panel exact-values" open>
                     <summary>Exact values <span>Fold {foldIndex + 1}</span></summary>

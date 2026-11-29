@@ -1,15 +1,18 @@
 from fastapi import FastAPI, HTTPException
 
+from .calibration import CalibrationResults
 from .comparison import DemoModelResults, EvaluatedModel, EvaluatedOutage, EvaluatedShock
 from .data import DemoDataError, DemoDataset, load_demo_dataset
 from .evaluation import BaselineRun, run_demo_baseline
+from .intervals import IntervalEvaluation
 from .models import ModelId
 from .outages import InputOutagePreset
 from .scenarios import OutcomeShockRun, OutcomeShockSeverity, run_outcome_shock
-from .survival import SCENARIO_BY_ID, CellEvidence, SurvivalMatrix, build_survival_matrix, survival_evidence
+from .survival import SCENARIO_BY_ID, CellEvidence, SurvivalMatrix, build_survival_matrix, survival_evidence, survival_intervals
 
 app = FastAPI(title="GhostForecast")
 model_results = DemoModelResults()
+calibration_results = CalibrationResults()
 
 
 @app.get("/api/health")
@@ -53,7 +56,7 @@ def demo_model_historical_outage(model_id: ModelId, preset: InputOutagePreset) -
 
 @app.get("/api/v1/demo/survival")
 def demo_survival_matrix() -> SurvivalMatrix:
-    return build_survival_matrix(_verified_dataset(), model_results)
+    return build_survival_matrix(_verified_dataset(), model_results, calibration_results)
 
 
 @app.get("/api/v1/demo/survival/{model_id}/{scenario_id}")
@@ -62,3 +65,11 @@ def demo_survival_evidence(model_id: ModelId, scenario_id: str) -> CellEvidence:
     if scenario is None:
         raise HTTPException(status_code=422, detail="Unknown frozen scenario.")
     return survival_evidence(_verified_dataset(), model_results, model_id, scenario)
+
+
+@app.get("/api/v1/demo/survival/{model_id}/{scenario_id}/intervals")
+def demo_survival_intervals(model_id: ModelId, scenario_id: str) -> IntervalEvaluation:
+    scenario = SCENARIO_BY_ID.get(scenario_id)
+    if scenario is None:
+        raise HTTPException(status_code=422, detail="Unknown frozen scenario.")
+    return survival_intervals(_verified_dataset(), model_results, calibration_results, model_id, scenario)

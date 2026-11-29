@@ -1,14 +1,26 @@
 import { fetchDemoResult, type BaselineRun, type ModelId } from "./baseline";
 import type { HistoricalOutageRun } from "./historicalOutage";
+import type { IntervalEvaluation } from "./intervals";
 import type { OutcomeShockRun } from "./outcomeShock";
 
-export const matrixMetrics = [
+const pointMetrics = [
   { id: "mae", label: "Absolute MAE", description: "Lower MAE is better." },
   { id: "degradation", label: "Relative degradation", description: "Lower change from the model’s own clean MAE is better." },
   { id: "signed_error", label: "Signed forecast error", description: "Closest to zero has the least average bias. Negative values indicate underforecasting." },
 ] as const;
 
+export const matrixMetrics = [
+  ...pointMetrics,
+  { id: "coverage", label: "Empirical coverage", description: "Closest to nominal coverage is highlighted. Width shows how broad the intervals were." },
+  { id: "winkler", label: "Mean Winkler score", description: "Lower interval scores are better. The score penalizes wide intervals and misses." },
+] as const;
+
 export type MatrixMetric = (typeof matrixMetrics)[number]["id"];
+type PointMatrixMetric = (typeof pointMetrics)[number]["id"];
+
+export function isIntervalMetric(metric: MatrixMetric): metric is "coverage" | "winkler" {
+  return metric === "coverage" || metric === "winkler";
+}
 
 export type MatrixScenario = {
   id: string;
@@ -66,7 +78,9 @@ export type SurvivalMatrixRun = {
   mae_tolerance_multiplier: number;
   scenarios: MatrixScenario[];
   rows: MatrixRow[];
-  leaders: Record<string, Record<MatrixMetric, ModelId[]>>;
+  leaders: Record<string, Record<PointMatrixMetric, ModelId[]>>;
+  nominal_interval_percent: number;
+  uncertainty: Partial<Record<ModelId, Record<string, IntervalEvaluation>>>;
 };
 
 export type MatrixEvidenceRun = BaselineRun | OutcomeShockRun | HistoricalOutageRun;
@@ -87,7 +101,9 @@ export function fetchSurvivalEvidence(model: ModelId, scenario: string, signal: 
   return fetchDemoResult(`/api/v1/demo/survival/${model}/${encodeURIComponent(scenario)}`, "fold evidence", signal);
 }
 
-export function matrixValue(scores: MatrixScores | null, metric: MatrixMetric): number | null {
+export function matrixValue(scores: MatrixScores | null, metric: MatrixMetric, interval?: IntervalEvaluation): number | null {
+  if (metric === "coverage") return interval?.metrics?.coverage_percent ?? null;
+  if (metric === "winkler") return interval?.metrics?.mean_winkler_mw ?? null;
   if (!scores) return null;
   if (metric === "mae") return scores.mae_mw;
   if (metric === "degradation") return scores.degradation_percent;

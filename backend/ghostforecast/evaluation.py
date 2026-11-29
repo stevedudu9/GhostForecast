@@ -145,7 +145,9 @@ def run_demo_model(dataset: DemoDataset, model_id: ModelId) -> BaselineRun:
     )
 
 
-def model_run_id(dataset: DemoDataset, model_id: ModelId) -> str:
+def model_run_id(
+    dataset: DemoDataset, model_id: ModelId, *, origins: Sequence[datetime] = FINAL_ORIGINS,
+) -> str:
     adapter = MODEL_ADAPTERS[model_id]
     config = replace(CONFIG, model_id=model_id.value, season_hours=adapter.season_hours)
     identity = {
@@ -153,7 +155,7 @@ def model_run_id(dataset: DemoDataset, model_id: ModelId) -> str:
         "method_version": METHOD_VERSION,
         "dataset_sha256": dataset.metadata.sha256,
         "config": asdict(config),
-        "origins": [issue.isoformat() for issue in FINAL_ORIGINS],
+        "origins": [issue.isoformat() for issue in origins],
         "dependencies": {package: version(package) for package in ("numpy", "statsforecast")},
     }
     if model_id != ModelId.SEASONAL_NAIVE:

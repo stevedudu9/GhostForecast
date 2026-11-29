@@ -6,9 +6,10 @@ import ForecastChart from "./ForecastChart";
 import { duration } from "./ModelComparison";
 import { metric, number, signedMetric, timeUtc } from "./format";
 
-function EvidenceValues({ evidence, unit, foldIndex, setFoldIndex }: {
+function EvidenceValues({ evidence, unit, model, foldIndex, setFoldIndex }: {
   evidence: MatrixEvidenceResponse;
   unit: string;
+  model: ModelId;
   foldIndex: number;
   setFoldIndex: (index: number) => void;
 }) {
@@ -56,7 +57,8 @@ function EvidenceValues({ evidence, unit, foldIndex, setFoldIndex }: {
         ? ` ${outage ? "Historical gap" : "Affected targets"}: ${timeUtc(affectedFirst)} – ${timeUtc(affectedLast)} UTC.`
         : evidence.scenario.family !== "clean" ? " The zero-stress control has no affected hours." : ""}
       {outage && fillRows.length > 0 && ` Filled from ${timeUtc(fold.history[0].timestamp_at)} UTC (${number(fold.history[0].input_mw)} ${unit}).`}</p>
-    <ForecastChart key={`${run.run_id}:${fold.issue_at}`} fold={fold} unit={unit} />
+    <ForecastChart key={`${run.run_id}:${fold.issue_at}`} fold={fold} unit={unit}
+      intervals={{ model, scenarioId: evidence.scenario.id, pointRunId: run.run_id }} />
     <details className="panel exact-values">
       <summary>Exact values <span>Fold {foldIndex + 1}</span></summary>
       <div className="table-scroll" tabIndex={0} role="region" aria-label="Exact matrix fold values, scrollable">
@@ -128,7 +130,7 @@ export default function MatrixEvidence({ model, label, scenario, initial, expect
       ) : error ? (
         <div className="panel matrix-evidence-message"><p role="alert">{error}</p>
           <button className="button" type="button" onClick={() => { setError(null); setAttempt(attempt + 1); }}>Retry evidence</button></div>
-      ) : result ? <EvidenceValues evidence={result} unit={unit} foldIndex={foldIndex} setFoldIndex={setFoldIndex} />
+      ) : result ? <EvidenceValues evidence={result} unit={unit} model={model} foldIndex={foldIndex} setFoldIndex={setFoldIndex} />
         : <p className="panel matrix-evidence-message" role="status">Loading fold evidence…</p>}
     </section>
   );

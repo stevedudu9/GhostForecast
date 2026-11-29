@@ -1,23 +1,35 @@
 import { useEffect, useRef, useState } from "react";
 import type { Fold } from "../../api/baseline";
 import type { OutageFold } from "../../api/historicalOutage";
+import type { IntervalContext } from "../../api/intervals";
 import type { ShockFold } from "../../api/outcomeShock";
-import { timeUtc } from "./format";
+import { IntervalExactValues, IntervalStatus, useChartIntervals } from "./ChartIntervals";
+import { number, timeUtc } from "./format";
 
 const observedColor = "#E5ECF4";
 const forecastColor = "#79D4D1";
 const simulatedColor = "#E8B578";
 const outageColor = "#C5ACF2";
 const outageLabel = "Forecast from corrupted inputs";
+const visibleBands = new Set<string>();
 
 type Plotly = typeof import("plotly.js-basic-dist-min")["default"];
 
-export default function ForecastChart({ fold, unit }: { fold: Fold | ShockFold | OutageFold; unit: string }) {
+export default function ForecastChart({ fold, unit, intervals }: {
+  fold: Fold | ShockFold | OutageFold;
+  unit: string;
+  intervals?: IntervalContext;
+}) {
   const plotElement = useRef<HTMLDivElement>(null);
   const plotlyRef = useRef<Plotly | null>(null);
   const [status, setStatus] = useState<"loading" | "ready" | "error">("loading");
   const [visible, setVisible] = useState([true, true, true]);
+  const traceVisibility = useRef(visible);
   const [attempt, setAttempt] = useState(0);
+  const [showBand, setShowBand] = useState(() => visibleBands.has(intervals?.pointRunId ?? ""));
+  const uncertainty = useChartIntervals(intervals);
+  const intervalFold = uncertainty.data?.folds.find((item) => item.issue_at === fold.issue_at);
+  const band = showBand ? intervalFold : undefined;
   const lastTarget = fold.points[fold.points.length - 1].target_at;
   const hasOutage = "history" in fold && fold.history.length > 0;
   const hasShock = "comparison" in fold && !("history" in fold) && fold.comparison.changed_target_count > 0;
@@ -68,7 +80,22 @@ export default function ForecastChart({ fold, unit }: { fold: Fold | ShockFold |
             hovertemplate: hover(outageLabel) });
         }
 
-        await library.newPlot(node, traces, {
+        const selectedTraces: object[] = traces.map((trace, index) => ({
+          ...trace, visible: traceVisibility.current[index] ? true : "legendonly",
+        }));
+        if (band) {
+          const bandColor = hasOutage ? outageColor : forecastColor;
+          const boundary = { ...common, mode: "lines", line: { color: bandColor, width: 1, dash: "dot" } };
+          selectedTraces.push(
+            { ...boundary, y: band.points.map((point) => point.lower_mw), name: "Lower interval bound",
+              hovertemplate: hover("Lower bound"), visible: true },
+            { ...boundary, y: band.points.map((point) => point.upper_mw), name: "Upper interval bound",
+              hovertemplate: hover("Upper bound"), fill: "tonexty",
+              fillcolor: hasOutage ? "rgba(197,172,242,0.16)" : "rgba(121,212,209,0.16)", visible: true },
+          );
+        }
+
+        await library.newPlot(node, selectedTraces, {
           autosize: true,
           paper_bgcolor: "#19212B",
           plot_bgcolor: "#19212B",
@@ -114,13 +141,21 @@ export default function ForecastChart({ fold, unit }: { fold: Fold | ShockFold |
       removeViewportListener?.();
       plotly?.purge(element);
     };
-  }, [fold, forecastLabel, hasOutage, hasShock, lastTarget, unit, attempt]);
+  }, [fold, forecastLabel, hasOutage, hasShock, lastTarget, unit, attempt, band]);
 
   function toggleTrace(index: number) {
     if (!plotElement.current || !plotlyRef.current) return;
     const next = !visible[index];
-    setVisible(visible.map((value, position) => position === index ? next : value));
+    traceVisibility.current = visible.map((value, position) => position === index ? next : value);
+    setVisible(traceVisibility.current);
     void plotlyRef.current.restyle(plotElement.current, { visible: next ? true : "legendonly" }, [index]);
+  }
+
+  function toggleBand() {
+    if (!intervals) return;
+    if (showBand) visibleBands.delete(intervals.pointRunId);
+    else visibleBands.add(intervals.pointRunId);
+    setShowBand(!showBand);
   }
 
   function resetChart() {
@@ -143,13 +178,20 @@ export default function ForecastChart({ fold, unit }: { fold: Fold | ShockFold |
             onClick={() => toggleTrace(2)}><span className="line-swatch simulated-swatch" aria-hidden="true" />Simulated scoring target</button>}
           {hasOutage && <button type="button" className="legend-button" aria-pressed={visible[2]} disabled={status !== "ready"}
             onClick={() => toggleTrace(2)}><span className="line-swatch outage-swatch" aria-hidden="true" />{outageLabel}</button>}
+          {intervalFold && uncertainty.data && <button type="button" className="legend-button" aria-pressed={showBand} disabled={status !== "ready"}
+            onClick={toggleBand}><span className={hasOutage ? "interval-swatch interval-swatch-outage" : "interval-swatch"} aria-hidden="true" />
+            {showBand ? "Hide" : "Show"} nominal {number(uncertainty.data.nominal_percent)}% interval</button>}
           <button type="button" className="button reset-button" disabled={status !== "ready"} onClick={resetChart}>Reset view</button>
         </div>
       </header>
       {status === "loading" && <p className="chart-status" role="status">Rendering forecast chart…</p>}
       {status === "error" && <div className="chart-status"><p role="alert">The chart could not load. The exact values are available below.</p>
-        <button type="button" className="button" onClick={() => { setVisible([true, true, true]); setStatus("loading"); setAttempt(attempt + 1); }}>Retry chart</button></div>}
+        <button type="button" className="button" onClick={() => {
+          traceVisibility.current = [true, true, true]; setVisible(traceVisibility.current); setStatus("loading"); setAttempt(attempt + 1);
+        }}>Retry chart</button></div>}
       <div ref={plotElement} className="forecast-plot" aria-hidden="true" />
+      {intervals && <IntervalStatus {...uncertainty} unit={unit} fold={intervalFold} />}
+      {band && <IntervalExactValues fold={band} unit={unit} />}
     </section>
   );
 }

@@ -40,6 +40,12 @@ The [classical challenger settings](.kiro/specs/classical-models/design.md) and 
 
 Open **Survival matrix** to inspect the saved four-model benchmark, the five nonzero presets and the two zero-stress controls. Choose a metric or open a cell for fold-level evidence and the matching Seasonal Naive comparison. The matrix and evidence endpoints only read saved forecast runs. Outcome shock scores can be derived immediately from saved clean forecasts. Use the benchmark commands above to prepare missing fits and refresh the matrix afterward. The two zero-stress controls appear in the grid and are excluded from robustness summaries.
 
+Prepare the separate clean calibration fits with the command below. It caches calibration records locally and reports interval metrics from saved final forecasts. The first calibration for the classical models can take several minutes. Then choose **Show nominal 90% interval** on a forecast chart or **Empirical coverage** and **Mean Winkler score** in the survival matrix. The [calibration protocol](.kiro/specs/conformal/design.md) defines the earlier rolling origins, finite-sample rank and coverage limits.
+
+```powershell
+.\.venv\Scripts\python.exe scripts/calibrate_demo.py --report
+```
+
 Run the checks from the repository root.
 
 ```powershell
