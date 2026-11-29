@@ -1,7 +1,9 @@
-import type { BaselineRun } from "../../api/baseline";
+import type { BaselineRun, ModelId } from "../../api/baseline";
+import { modelChoices, type EvaluatedShock, type ModelEntries } from "../../api/modelComparison";
 import { severityLabel, shockSeverities, type MatchedComparison, type OutcomeShockRun, type ShockSeverity } from "../../api/outcomeShock";
 import FoldPicker from "./FoldPicker";
 import ForecastChart from "./ForecastChart";
+import ModelComparison, { failureInfo, ModelPicker } from "./ModelComparison";
 import { metric, number, signedMetric, timeUtc } from "./format";
 
 function Change({ comparison, unit }: { comparison: MatchedComparison; unit: string }) {
@@ -10,9 +12,13 @@ function Change({ comparison, unit }: { comparison: MatchedComparison; unit: str
   </span></>;
 }
 
-export default function StressTest({ baseline, result, severity, setSeverity, busy, error, onRun, foldIndex, setFoldIndex }: {
+export default function StressTest({ baseline, result, model, setModel, entries, completedSeverity, severity, setSeverity, busy, error, onRun, foldIndex, setFoldIndex }: {
   baseline: BaselineRun | null;
   result: OutcomeShockRun | null;
+  model: ModelId;
+  setModel: (model: ModelId) => void;
+  entries?: ModelEntries<EvaluatedShock>;
+  completedSeverity?: ShockSeverity;
   severity: ShockSeverity;
   setSeverity: (severity: ShockSeverity) => void;
   busy: boolean;
@@ -29,12 +35,15 @@ export default function StressTest({ baseline, result, severity, setSeverity, bu
     point.lead_hour >= firstAffectedLead && point.lead_hour <= lastAffectedLead
   ));
   const unit = baseline?.dataset.unit ?? "MW";
+  const modelLabel = modelChoices.find((choice) => choice.id === model)?.label;
+  const selected = entries?.[model];
 
   return (
     <>
-      <header className="screen-heading">
-        <h1 tabIndex={-1}>Stress test</h1>
-        <p>Test forecast sensitivity to a simulated change in New England electricity demand.</p>
+      <header className="screen-heading backtest-heading">
+        <div><h1 tabIndex={-1}>Stress test</h1>
+          <p>Test forecast sensitivity to a simulated change in New England electricity demand.</p></div>
+        {baseline && <ModelPicker model={model} onChange={setModel} />}
       </header>
       {!baseline ? (
         <section className="panel empty-backtest" aria-label="Stress test setup">
@@ -72,15 +81,17 @@ export default function StressTest({ baseline, result, severity, setSeverity, bu
           </section>
 
           <div className="stress-results">
+            {entries && <ModelComparison kind="shock" entries={entries}
+              label={completedSeverity === undefined ? undefined : `Outcome shock ${severityLabel(completedSeverity)}`} />}
             {result && fold ? (
               <>
                 <section className="panel stress-comparison" aria-labelledby="comparison-heading">
                   <div className="comparison-heading">
                     <div><h2 id="comparison-heading">Full-run comparison</h2>
-                      <p className="secondary">Seasonal Naive (weekly) · {number(result.summary.score_count)} matched scores over {number(result.fold_count)} daily folds</p></div>
+                      <p className="secondary">{modelLabel} · {number(result.summary.score_count)} matched scores over {number(result.fold_count)} daily folds</p></div>
                     <p className="scenario-label">Outcome shock {severityLabel(result.config.severity_percent)}</p>
                   </div>
-                  {(busy || severity !== result.config.severity_percent) && <p className="secondary">Showing the last completed result.</p>}
+                  {severity !== result.config.severity_percent && <p className="secondary">Showing the last completed result.</p>}
                   <dl className="comparison-metrics">
                     <div><dt>Clean MAE ({unit})</dt><dd>{metric(result.summary.clean_mae_mw)}</dd></div>
                     <div><dt>Stressed MAE ({unit})</dt><dd>{metric(result.summary.stressed_mae_mw)}</dd></div>
@@ -123,7 +134,9 @@ export default function StressTest({ baseline, result, severity, setSeverity, bu
               </>
             ) : <section className="panel empty-backtest" aria-label="Stress test result">
               <h2>Scenario result</h2>
-              <p className="secondary">{busy ? "Scoring the scenario…" : "Choose a demand increase and run the stress test to compare it with the clean baseline."}</p>
+              <p className="secondary" role="status">{selected?.kind === "loaded" ? failureInfo(selected.result.execution)
+                : selected?.kind === "error" ? selected.message : busy ? "Scoring the scenario…"
+                  : "Choose a demand increase and run the stress test to compare it with the clean result."}</p>
             </section>}
           </div>
         </div>

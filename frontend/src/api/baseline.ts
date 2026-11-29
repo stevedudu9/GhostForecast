@@ -5,6 +5,8 @@ export type ForecastPoint = {
   forecast_mw: number;
 };
 
+export type ModelId = "seasonal_naive" | "auto_ets" | "auto_arima";
+
 export type Fold = {
   issue_at: string;
   train_end_at: string;
@@ -17,7 +19,7 @@ export type BaselineRun = {
   run_id: string;
   dataset: { id: string; sha256: string; source_url: string; retrieved_at: string; unit: string };
   config: {
-    model_id: "seasonal_naive";
+    model_id: ModelId;
     season_hours: number;
     horizon_hours: number;
     step_hours: number;
@@ -46,8 +48,4 @@ export async function fetchDemoResult<Result>(path: string, runLabel: string, si
     throw new Error(`The ${runLabel} could not be loaded. Check that the backend is running, then retry.`);
   }
   return response.json();
-}
-
-export function fetchBaseline(signal: AbortSignal): Promise<BaselineRun> {
-  return fetchDemoResult("/api/v1/demo/baseline", "baseline", signal);
 }

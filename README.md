@@ -25,9 +25,17 @@ Run the backend and frontend in separate terminals, both from the repository roo
 npm.cmd run dev --prefix frontend
 ```
 
-Open [the local app](http://127.0.0.1:5173). **Run baseline** requests `GET /api/v1/demo/baseline` through Vite. `GET /api/health` checks backend liveness independently of the data. To change the API address, copy `frontend/.env.example` to `frontend/.env.local` and update `GHOSTFORECAST_API_TARGET`. The default setup binds both servers to loopback.
+Open [the local app](http://127.0.0.1:5173). **Run baseline** loads Seasonal Naive through Vite and starts the two challenger evaluations. `GET /api/health` checks backend liveness independently of the data. To change the API address, copy `frontend/.env.example` to `frontend/.env.local` and update `GHOSTFORECAST_API_TARGET`. The default setup binds both servers to loopback.
 
-**Run stress test** requests `GET /api/v1/demo/outcome-shock?severity_percent=10` with the selected preset. Version 1 freezes the choices at 0%, +10%, and +25% on leads 7–12. Observations and forecasts stay fixed. The API returns separate simulated scoring targets and paired clean and stressed MAE.
+**Run stress test** scores the selected preset for all three models. Version 1 freezes the choices at 0%, +10%, and +25% on leads 7–12. Observations and forecasts stay fixed. The API returns separate simulated scoring targets and paired clean and stressed MAE.
+
+Backtest and Stress test compare Seasonal Naive, AutoETS, and AutoARIMA. The app uses the per-model routes under `/api/v1/demo/models/`, while the original Seasonal Naive routes remain available. Challenger fits can take several minutes. Generate the benchmark once from the pinned fixture before a live demo to reuse the recorded runtimes and computed forecasts from `artifacts/model-runs-v1/`.
+
+```powershell
+.\.venv\Scripts\python.exe scripts/evaluate_model_benchmark.py
+```
+
+The [frozen challenger settings](.kiro/specs/classical-models/design.md) are independent of final scores. The command and API share a cache. An unavailable model remains visible with the failed issue and number of completed scores.
 
 Run the checks from the repository root.
 

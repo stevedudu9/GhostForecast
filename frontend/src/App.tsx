@@ -1,6 +1,7 @@
 import { useEffect, useRef, useState } from "react";
-import { fetchBaseline, type BaselineRun } from "./api/baseline";
-import { fetchOutcomeShock, type OutcomeShockRun, type ShockSeverity } from "./api/outcomeShock";
+import type { BaselineRun, ModelId } from "./api/baseline";
+import { challengerIds, fetchCleanModel, fetchShockModel, type EvaluatedModel, type EvaluatedShock, type ModelEntries } from "./api/modelComparison";
+import type { ShockSeverity } from "./api/outcomeShock";
 import Backtest from "./features/demo/Backtest";
 import Dataset from "./features/demo/Dataset";
 import StressTest from "./features/demo/StressTest";
@@ -13,6 +14,14 @@ type RunState =
   | { kind: "idle" | "loading" }
   | { kind: "error"; message: string }
   | { kind: "ready"; run: BaselineRun };
+
+type ShockGroup = {
+  baselineRunId: string;
+  severity: ShockSeverity;
+  entries: ModelEntries<EvaluatedShock>;
+};
+
+const coldFitTimeout = 15 * 60_000;
 
 function activeView(): View {
   return views.find((view) => window.location.hash === `#${view}`) ?? "dataset";
@@ -37,17 +46,24 @@ export default function App() {
   const [view, setView] = useState(activeView);
   const [state, setState] = useState<RunState>({ kind: "idle" });
   const [foldIndex, setFoldIndex] = useState(0);
+  const [model, setModel] = useState<ModelId>("seasonal_naive");
+  const [cleanEntries, setCleanEntries] = useState<ModelEntries<EvaluatedModel>>({});
   const [severity, setSeverity] = useState<ShockSeverity>(0);
-  const [shockResult, setShockResult] = useState<OutcomeShockRun | null>(null);
+  const [shockGroup, setShockGroup] = useState<ShockGroup | null>(null);
   const [shockBusy, setShockBusy] = useState(false);
   const [shockError, setShockError] = useState<string | null>(null);
   const baselineRequest = useRef<AbortController | null>(null);
+  const challengerRequests = useRef(new Map<ModelId, AbortController>());
   const shockRequest = useRef<AbortController | null>(null);
   const main = useRef<HTMLElement>(null);
   const lastView = useRef(view);
   const run = state.kind === "ready" ? state.run : null;
   const error = state.kind === "error" ? state.message : null;
   const busy = state.kind === "loading";
+  const challengersBusy = challengerIds.some((id) => cleanEntries[id]?.kind === "running");
+  const activeShock = shockGroup?.baselineRunId === run?.run_id ? shockGroup : null;
+  const selectedShock = activeShock?.entries[model];
+  const shockResult = selectedShock?.kind === "loaded" ? selectedShock.result.outcome : null;
 
   useEffect(() => {
     function onHashChange() { setView(activeView()); }
@@ -66,19 +82,48 @@ export default function App() {
   useEffect(() => () => {
     baselineRequest.current?.abort();
     shockRequest.current?.abort();
+    challengerRequests.current.forEach((request) => request.abort());
   }, []);
 
+  async function loadChallenger(id: ModelId, baseline: BaselineRun) {
+    if (challengerRequests.current.has(id)) return;
+    const request = new AbortController();
+    challengerRequests.current.set(id, request);
+    setCleanEntries((entries) => ({ ...entries, [id]: { kind: "running" } }));
+
+    try {
+      const signal = AbortSignal.any([request.signal, AbortSignal.timeout(coldFitTimeout)]);
+      const result = await fetchCleanModel(id, signal);
+      if (request.signal.aborted) return;
+      if (result.execution.dataset_sha256 !== baseline.dataset.sha256) {
+        throw new Error("The fixture changed. Run the baseline again from Dataset.");
+      }
+      setCleanEntries((entries) => ({ ...entries, [id]: { kind: "loaded", result } }));
+    } catch (error) {
+      if (request.signal.aborted) return;
+      const message = error instanceof Error ? error.message : "The model evaluation failed.";
+      setCleanEntries((entries) => ({ ...entries, [id]: { kind: "error", message } }));
+    } finally {
+      challengerRequests.current.delete(id);
+    }
+  }
+
   async function runBaseline() {
-    if (baselineRequest.current) return;
+    if (baselineRequest.current || challengerRequests.current.size || shockRequest.current) return;
     const request = new AbortController();
     baselineRequest.current = request;
     setState({ kind: "loading" });
 
     try {
-      const run = await fetchBaseline(AbortSignal.any([request.signal, AbortSignal.timeout(20_000)]));
+      const baseline = await fetchCleanModel("seasonal_naive", AbortSignal.any([request.signal, AbortSignal.timeout(20_000)]));
       if (request.signal.aborted) return;
+      const run = baseline.run;
+      if (!run) throw new Error("Seasonal Naive failed. Check the backend log and retry.");
       setFoldIndex(run.folds.length - 1);
+      setModel("seasonal_naive");
+      setCleanEntries({ seasonal_naive: { kind: "loaded", result: baseline } });
       setState({ kind: "ready", run });
+      challengerIds.forEach((id) => void loadChallenger(id, run));
       if (window.location.hash !== "#backtest") window.location.hash = "backtest";
     } catch (error) {
       if (request.signal.aborted) return;
@@ -97,13 +142,30 @@ export default function App() {
     setShockError(null);
 
     try {
-      const signal = AbortSignal.any([request.signal, AbortSignal.timeout(20_000)]);
-      const result = await fetchOutcomeShock(severity, signal);
+      const signal = AbortSignal.any([request.signal, AbortSignal.timeout(coldFitTimeout)]);
+      const reference = await fetchShockModel("seasonal_naive", severity, signal);
       if (request.signal.aborted) return;
-      if (result.baseline_run_id !== run.run_id) {
+      if (!reference.outcome || reference.outcome.baseline_run_id !== run.run_id) {
         throw new Error("The clean run has changed. Run the baseline again from Dataset before comparing.");
       }
-      setShockResult(result);
+      const entries: ModelEntries<EvaluatedShock> = { seasonal_naive: { kind: "loaded", result: reference } };
+      challengerIds.forEach((id) => { entries[id] = { kind: "running" }; });
+      setShockGroup({ baselineRunId: run.run_id, severity, entries });
+      await Promise.all(challengerIds.map(async (id) => {
+        let entry: ModelEntries<EvaluatedShock>[ModelId];
+        try {
+          const result = await fetchShockModel(id, severity, signal);
+          if (result.execution.dataset_sha256 !== run.dataset.sha256) {
+            throw new Error("The fixture changed. Run the baseline again from Dataset.");
+          }
+          entry = { kind: "loaded", result };
+        } catch (error) {
+          entry = { kind: "error", message: error instanceof Error ? error.message : "The stress test failed." };
+        }
+        if (!request.signal.aborted) {
+          setShockGroup((group) => group && { ...group, entries: { ...group.entries, [id]: entry } });
+        }
+      }));
     } catch (error) {
       if (request.signal.aborted) return;
       setShockError(error instanceof Error ? error.message : "The stress test failed. Retry in a moment.");
@@ -135,13 +197,15 @@ export default function App() {
       </aside>
       <main id="main-content" ref={main} tabIndex={-1} className="workspace-main">
         {view === "dataset" ? (
-          <Dataset run={run} busy={busy} error={error} onRun={() => void runBaseline()} />
+          <Dataset run={run} busy={busy || challengersBusy || shockBusy} error={error} onRun={() => void runBaseline()} />
         ) : view === "stress" ? (
-          <StressTest baseline={run} result={shockResult?.baseline_run_id === run?.run_id ? shockResult : null}
+          <StressTest baseline={run} result={shockResult} model={model} setModel={setModel}
+            entries={activeShock?.entries} completedSeverity={activeShock?.severity}
             severity={severity} setSeverity={(value) => { setSeverity(value); setShockError(null); }} busy={shockBusy} error={shockError}
             onRun={() => void runShock()} foldIndex={foldIndex} setFoldIndex={setFoldIndex} />
         ) : run ? (
-          <Backtest run={run} foldIndex={foldIndex} setFoldIndex={setFoldIndex} />
+          <Backtest baseline={run} entries={cleanEntries} model={model} setModel={setModel}
+            retry={(id) => void loadChallenger(id, run)} foldIndex={foldIndex} setFoldIndex={setFoldIndex} />
         ) : (
           <>
             <header className="screen-heading"><h1 tabIndex={-1}>Backtest</h1></header>

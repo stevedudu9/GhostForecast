@@ -88,6 +88,16 @@ h2 { font-size: 20px; line-height: 28px; font-weight: 650; }
 }
 .run-settings { display: flex; flex-wrap: wrap; gap: 12px; }
 .run-settings dt { color: var(--secondary); font-size: 14px; margin-bottom: 4px; }
+.model-picker { min-width: 0; }
+.model-picker label { display: block; color: var(--secondary); font-size: 14px; margin-bottom: 4px; }
+.model-picker select {
+  min-height: 44px;
+  max-width: 100%;
+  padding: 7px 10px;
+  border: 1px solid var(--outline);
+  border-radius: 6px;
+  background: var(--surface);
+}
 .run-settings dd {
   background: var(--surface);
   border: 1px solid var(--rule);
@@ -287,6 +297,19 @@ tbody tr:nth-child(even) { background: #1f2732; }
 .checksum { font-size: 13px; margin-top: 8px; overflow-wrap: anywhere; }
 .checksum code { color: var(--secondary); }
 .backtest-method { color: var(--secondary); font-size: 14px; margin: -5px 0 13px; }
+
+.model-comparison { padding: 14px; margin-bottom: 12px; }
+.model-comparison h2 { margin-bottom: 4px; }
+.model-comparison p { font-size: 14px; }
+.model-comparison .table-scroll { margin: 10px 0 0; }
+.model-comparison table { min-width: 640px; }
+.model-comparison th, .model-comparison td { vertical-align: top; white-space: nowrap; }
+.model-comparison .model-status { text-align: start; white-space: normal; min-width: 114px; max-width: 260px; }
+.model-status strong { display: block; color: #f2aaa3; }
+.model-status .button { display: flex; width: auto; margin-top: 5px; white-space: normal; }
+.model-status details { margin-top: 3px; color: var(--secondary); }
+.model-status ul { padding-inline-start: 15px; list-style: disc; font-size: 13px; }
+.comparison-preset { color: var(--amber); font-weight: 600; }
 
 .stress-layout {
   display: grid;

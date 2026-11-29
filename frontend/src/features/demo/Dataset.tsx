@@ -23,7 +23,7 @@ export default function Dataset({ run, busy, error, onRun }: {
         <p className="secondary">EIA-930 actual demand for ISO New England, in MW.</p>
         <dl className="dataset-facts">
           <div><dt>Source</dt><dd><a href={run?.dataset.source_url ?? eiaDocumentation}>U.S. Energy Information Administration</a></dd></div>
-          <div><dt>Baseline</dt><dd>Weekly Seasonal Naive</dd></div>
+          <div><dt>Models</dt><dd>Seasonal Naive (weekly), AutoETS, AutoARIMA</dd></div>
           <div><dt>Evaluation</dt><dd>Daily UTC origins, 24-hour horizon</dd></div>
           <div><dt>Data vintage</dt><dd>{run ? dateUtc(run.dataset.retrieved_at) : "Verified when the run loads"}</dd></div>
         </dl>

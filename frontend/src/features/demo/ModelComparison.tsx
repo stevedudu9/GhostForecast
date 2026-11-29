@@ -1,0 +1,80 @@
+import type { ModelId } from "../../api/baseline";
+import { modelChoices, type EvaluatedModel, type EvaluatedShock, type ModelEntries, type ModelExecution } from "../../api/modelComparison";
+import { metric, number, signedMetric, timeUtc } from "./format";
+
+type ComparisonProps =
+  | { kind: "clean"; entries: ModelEntries<EvaluatedModel>; retry: (model: ModelId) => void }
+  | { kind: "shock"; entries: ModelEntries<EvaluatedShock>; label?: string; retry?: never };
+
+export function ModelPicker({ model, onChange }: { model: ModelId; onChange: (model: ModelId) => void }) {
+  return (
+    <div className="model-picker">
+      <label htmlFor="model-select">Model</label>
+      <select id="model-select" value={model} onChange={(event) => onChange(event.target.value as ModelId)}>
+        {modelChoices.map((choice) => <option key={choice.id} value={choice.id}>{choice.label}</option>)}
+      </select>
+    </div>
+  );
+}
+
+function duration(ms: number) {
+  return ms < 1000 ? `${metric(ms)} ms` : `${metric(ms / 1000)} s`;
+}
+
+export function failureInfo(execution?: ModelExecution) {
+  if (!execution?.failed_issue_at) return "This model has no complete result.";
+  return `Fit failed at ${timeUtc(execution.failed_issue_at)} UTC. ${number(execution.score_count)} of ${number(execution.expected_score_count)} scores completed.`;
+}
+
+export default function ModelComparison(props: ComparisonProps) {
+  const scenario = props.kind === "shock";
+  return (
+    <section className="panel model-comparison" aria-labelledby="model-comparison-heading">
+      <h2 id="model-comparison-heading">{scenario ? "Scenario comparison" : "Model comparison"}</h2>
+      {props.kind === "shock" && props.label && <p className="comparison-preset">{props.label}</p>}
+      <p className="secondary">{scenario ? "All models use the same outcome targets. Scoring reuses the clean forecasts." : "All models use the same UTC origins, cutoffs, and targets."}</p>
+      <div className="table-scroll" tabIndex={0} role="region" aria-label="Model comparison values, scrollable">
+        <table>
+          <thead><tr><th scope="col">Model</th><th scope="col">Clean MAE (MW)</th>
+            {scenario && <><th scope="col">Stressed MAE (MW)</th><th scope="col">Change</th></>}
+            <th scope="col">Clean evaluation</th>{scenario && <th scope="col">Shock scoring</th>}
+            <th scope="col">Scores</th><th scope="col" className="model-status">Status</th></tr></thead>
+          <tbody>{modelChoices.map(({ id, label }) => {
+            const clean = props.kind === "clean" ? props.entries[id] : undefined;
+            const shock = props.kind === "shock" ? props.entries[id] : undefined;
+            const entry = clean ?? shock;
+            const execution = entry?.kind === "loaded" ? entry.result.execution : undefined;
+            const outcome = shock?.kind === "loaded" ? shock.result.outcome : null;
+            const scoring = shock?.kind === "loaded" ? shock.result.scoring_ms : null;
+            const cleanMae = clean?.kind === "loaded" ? clean.result.run?.summary.mae_mw : outcome?.summary.clean_mae_mw;
+            const fitFailed = execution?.status === "unavailable";
+            const requestFailed = entry?.kind === "error";
+            const unavailable = fitFailed || requestFailed;
+            return (
+              <tr key={id} data-model={id}>
+                <th scope="row">{label}</th>
+                <td>{cleanMae !== undefined ? metric(cleanMae) : "—"}</td>
+                {scenario && <><td>{outcome ? metric(outcome.summary.stressed_mae_mw) : "—"}</td>
+                  <td>{outcome && outcome.summary.degradation_percent !== null ? `${signedMetric(outcome.summary.degradation_percent)}%` : "—"}</td></>}
+                <td>{execution ? duration(execution.evaluation_ms) : "—"}</td>
+                {scenario && <td>{scoring !== null ? duration(scoring) : "—"}</td>}
+                <td>{execution ? `${number(execution.score_count)} / ${number(execution.expected_score_count)}` : "—"}</td>
+                <td className="model-status">
+                  {unavailable ? <><strong>Unavailable</strong>
+                    <span>{requestFailed ? entry.message : failureInfo(execution)}</span>
+                    {props.kind === "clean" && id !== "seasonal_naive" && <button className="button" type="button" onClick={() => props.retry(id)}>Retry {label}</button>}</>
+                    : execution ? outcome ? outcome.within_tolerance ? "Within tolerance" : "Exceeds tolerance" : "Complete"
+                      : entry?.kind === "running" ? "Running…" : "Not run"}
+                  {execution && execution.warnings.length > 0 && <details>
+                    <summary>Fit warnings ({execution.warnings.length})</summary>
+                    <ul>{execution.warnings.map((warning) => <li key={warning}>{warning}</li>)}</ul>
+                  </details>}
+                </td>
+              </tr>
+            );
+          })}</tbody>
+        </table>
+      </div>
+    </section>
+  );
+}

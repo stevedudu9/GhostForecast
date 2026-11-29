@@ -3,12 +3,12 @@ import json
 import math
 from bisect import bisect_right
 from collections.abc import Sequence
-from dataclasses import asdict, dataclass
+from dataclasses import asdict, dataclass, replace
 from datetime import datetime, timedelta, timezone
 from importlib.metadata import version
 
 from .data import HOUR, DatasetMetadata, DemoDataset, Observation
-from .models import forecast_seasonal_naive
+from .models import MODEL_ADAPTERS, ForecastAdapter, ModelId
 
 SCHEMA_VERSION = 1
 METHOD_VERSION = 1
@@ -65,6 +65,13 @@ class BaselineRun:
     folds: tuple[FoldResult, ...]
 
 
+class ModelFitError(RuntimeError):
+    def __init__(self, issue_at: datetime, completed_score_count: int) -> None:
+        super().__init__(f"Forecast evaluation failed at {issue_at.isoformat()}")
+        self.issue_at = issue_at
+        self.completed_score_count = completed_score_count
+
+
 def summarize(folds: Sequence[FoldResult]) -> RunSummary:
     score_count = sum(len(fold.points) for fold in folds)
     errors = (
@@ -78,6 +85,13 @@ def summarize(folds: Sequence[FoldResult]) -> RunSummary:
 def evaluate_baseline(
     observations: Sequence[Observation], origins: Sequence[datetime] = FINAL_ORIGINS
 ) -> tuple[FoldResult, ...]:
+    return evaluate_model(observations, MODEL_ADAPTERS[ModelId.SEASONAL_NAIVE], origins)
+
+
+def evaluate_model(
+    observations: Sequence[Observation], adapter: ForecastAdapter,
+    origins: Sequence[datetime] = FINAL_ORIGINS,
+) -> tuple[FoldResult, ...]:
     timestamps = [observation.timestamp for observation in observations]
     values = [observation.demand_mw for observation in observations]
     actuals = dict(zip(timestamps, values, strict=True))
@@ -90,11 +104,12 @@ def evaluate_baseline(
             raise ValueError(f"Incomplete available history for issue {issue.isoformat()}")
 
         # Step one reaches the issue boundary. Scored lead one is the next hour.
-        forecast = forecast_seasonal_naive(
-            values[:train_count],
-            CONFIG.season_hours,
-            CONFIG.horizon_hours + CONFIG.availability_lag_hours,
-        )
+        try:
+            forecast = adapter.predict(
+                values[:train_count], CONFIG.horizon_hours + CONFIG.availability_lag_hours,
+            )
+        except Exception as error:
+            raise ModelFitError(issue, len(folds) * CONFIG.horizon_hours) from error
         points = []
         for lead, prediction in enumerate(forecast[CONFIG.availability_lag_hours:], start=1):
             target = issue + lead * HOUR
@@ -107,14 +122,30 @@ def evaluate_baseline(
 
 
 def run_demo_baseline(dataset: DemoDataset) -> BaselineRun:
-    folds = evaluate_baseline(dataset.observations)
+    return run_demo_model(dataset, ModelId.SEASONAL_NAIVE)
+
+
+def run_demo_model(dataset: DemoDataset, model_id: ModelId) -> BaselineRun:
+    adapter = MODEL_ADAPTERS[model_id]
+    config = replace(CONFIG, model_id=model_id.value, season_hours=adapter.season_hours)
+    folds = evaluate_model(dataset.observations, adapter)
+    return BaselineRun(
+        SCHEMA_VERSION, model_run_id(dataset, model_id), dataset.metadata, config, summarize(folds), folds,
+    )
+
+
+def model_run_id(dataset: DemoDataset, model_id: ModelId) -> str:
+    adapter = MODEL_ADAPTERS[model_id]
+    config = replace(CONFIG, model_id=model_id.value, season_hours=adapter.season_hours)
     identity = {
         "schema_version": SCHEMA_VERSION,
         "method_version": METHOD_VERSION,
         "dataset_sha256": dataset.metadata.sha256,
-        "config": asdict(CONFIG),
+        "config": asdict(config),
         "origins": [issue.isoformat() for issue in FINAL_ORIGINS],
         "dependencies": {package: version(package) for package in ("numpy", "statsforecast")},
     }
-    run_id = hashlib.sha256(json.dumps(identity, sort_keys=True).encode("utf-8")).hexdigest()
-    return BaselineRun(SCHEMA_VERSION, run_id, dataset.metadata, CONFIG, summarize(folds), folds)
+    if model_id != ModelId.SEASONAL_NAIVE:
+        identity["model_settings"] = dict(adapter.settings)
+        identity["fit_protocol"] = {"blas_threads": 1, "scipy": version("scipy"), "coreforecast": version("coreforecast")}
+    return hashlib.sha256(json.dumps(identity, sort_keys=True).encode("utf-8")).hexdigest()

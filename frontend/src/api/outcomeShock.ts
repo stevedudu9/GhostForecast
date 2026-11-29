@@ -1,4 +1,4 @@
-import { fetchDemoResult, type Fold, type ForecastPoint } from "./baseline";
+import type { Fold, ForecastPoint } from "./baseline";
 
 export const shockSeverities = [0, 10, 25] as const;
 export type ShockSeverity = (typeof shockSeverities)[number];
@@ -37,10 +37,6 @@ export type OutcomeShockRun = {
   within_tolerance: boolean;
   folds: ShockFold[];
 };
-
-export function fetchOutcomeShock(severity: ShockSeverity, signal: AbortSignal): Promise<OutcomeShockRun> {
-  return fetchDemoResult(`/api/v1/demo/outcome-shock?severity_percent=${severity}`, "stress test", signal);
-}
 
 export function severityLabel(severity: ShockSeverity) {
   return severity === 0 ? "0%" : `+${severity}%`;

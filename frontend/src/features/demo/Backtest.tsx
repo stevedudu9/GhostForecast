@@ -1,9 +1,46 @@
-import type { BaselineRun } from "../../api/baseline";
+import type { BaselineRun, ModelId } from "../../api/baseline";
+import type { EvaluatedModel, ModelEntries } from "../../api/modelComparison";
 import FoldPicker from "./FoldPicker";
 import ForecastChart from "./ForecastChart";
+import ModelComparison, { failureInfo, ModelPicker } from "./ModelComparison";
 import { dateUtc, metric, number, timeUtc } from "./format";
 
-export default function Backtest({ run, foldIndex, setFoldIndex }: {
+export default function Backtest({ baseline, entries, model, setModel, retry, foldIndex, setFoldIndex }: {
+  baseline: BaselineRun;
+  entries: ModelEntries<EvaluatedModel>;
+  model: ModelId;
+  setModel: (model: ModelId) => void;
+  retry: (model: ModelId) => void;
+  foldIndex: number;
+  setFoldIndex: (index: number) => void;
+}) {
+  const selected = entries[model];
+  const run = selected?.kind === "loaded" ? selected.result.run : null;
+  return (
+    <>
+      <header className="screen-heading backtest-heading">
+        <div>
+          <h1 tabIndex={-1}>Backtest</h1>
+          <p>Rolling-origin evaluation on New England hourly electricity demand.</p>
+        </div>
+        <div className="run-settings">
+          <ModelPicker model={model} onChange={setModel} />
+          <dl><div><dt>Horizon</dt><dd>{baseline.config.horizon_hours} hours</dd></div></dl>
+        </div>
+      </header>
+      <p className="backtest-method">Retrospective snapshot · assumed {baseline.config.availability_lag_hours}-hour publication lag. Original release vintages are unavailable.</p>
+      <ModelComparison kind="clean" entries={entries} retry={retry} />
+      {run ? <BacktestEvidence run={run} foldIndex={foldIndex} setFoldIndex={setFoldIndex} /> : (
+        <section className="panel empty-backtest" aria-label="Selected model result">
+          <p role="status">{selected?.kind === "running" ? "The selected model is still fitting." : selected?.kind === "error"
+            ? selected.message : failureInfo(selected?.kind === "loaded" ? selected.result.execution : undefined)}</p>
+        </section>
+      )}
+    </>
+  );
+}
+
+function BacktestEvidence({ run, foldIndex, setFoldIndex }: {
   run: BaselineRun;
   foldIndex: number;
   setFoldIndex: (index: number) => void;
@@ -14,18 +51,6 @@ export default function Backtest({ run, foldIndex, setFoldIndex }: {
 
   return (
     <>
-      <header className="screen-heading backtest-heading">
-        <div>
-          <h1 tabIndex={-1}>Backtest</h1>
-          <p>Rolling-origin evaluation on New England hourly electricity demand.</p>
-        </div>
-        <dl className="run-settings">
-          <div><dt>Model</dt><dd>Seasonal Naive (weekly)</dd></div>
-          <div><dt>Horizon</dt><dd>{run.config.horizon_hours} hours</dd></div>
-        </dl>
-      </header>
-      <p className="backtest-method">Retrospective snapshot · assumed {run.config.availability_lag_hours}-hour publication lag. Original release vintages are unavailable.</p>
-
       <dl className="metric-strip" aria-label="Full-run metrics">
         <div className="panel metric-card metric-primary">
           <dt>Pooled MAE ({run.dataset.unit})</dt><dd>{metric(run.summary.mae_mw)}</dd>
@@ -44,7 +69,7 @@ export default function Backtest({ run, foldIndex, setFoldIndex }: {
         <div><dt>Fold MAE</dt><dd>{metric(fold.mae_mw)} {run.dataset.unit}</dd></div>
       </FoldPicker>
 
-      <ForecastChart key={fold.issue_at} fold={fold} unit={run.dataset.unit} />
+      <ForecastChart key={`${run.run_id}:${fold.issue_at}`} fold={fold} unit={run.dataset.unit} />
 
       <details open className="panel exact-values">
         <summary>Exact values <span>Fold {foldIndex + 1}</span></summary>
@@ -70,7 +95,9 @@ export default function Backtest({ run, foldIndex, setFoldIndex }: {
       <details className="panel provenance">
         <summary>Data and method</summary>
         <p><a href={run.dataset.source_url}>EIA-930 New England actual demand</a> · Snapshot retrieved {dateUtc(run.dataset.retrieved_at)}.</p>
-        <p>Weekly Seasonal Naive repeats the demand recorded {run.config.season_hours} hours earlier. The pooled MAE uses all scored forecast rows.</p>
+        <p>{run.config.model_id === "seasonal_naive"
+          ? `Weekly Seasonal Naive repeats the demand recorded ${run.config.season_hours} hours earlier.`
+          : `The model is refitted at each origin using the available history and a fixed ${run.config.season_hours}-hour seasonal period.`} The pooled MAE uses all scored forecast rows.</p>
         <p className="checksum"><span>Run ID</span> <code>{run.run_id}</code></p>
         <p className="checksum"><span>Fixture SHA-256</span> <code>{run.dataset.sha256}</code></p>
       </details>
