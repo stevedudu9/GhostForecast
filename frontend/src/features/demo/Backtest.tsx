@@ -48,6 +48,12 @@ function BacktestEvidence({ run, foldIndex, setFoldIndex }: {
   const fold = run.folds[foldIndex];
   const firstIssue = run.folds[0].issue_at;
   const lastIssue = run.folds[run.folds.length - 1].issue_at;
+  const method = {
+    seasonal_naive: `Weekly Seasonal Naive repeats demand recorded ${run.config.season_hours} hours earlier.`,
+    auto_ets: "AutoETS refits on the available history with a fixed 24-hour seasonal period.",
+    auto_arima: "AutoARIMA refits on the available history with a fixed 24-hour seasonal period.",
+    lightgbm: "LightGBM fits one direct model per fold. Each lead uses the same demand cutoff and its own known calendar features.",
+  }[run.config.model_id];
 
   return (
     <>
@@ -95,9 +101,7 @@ function BacktestEvidence({ run, foldIndex, setFoldIndex }: {
       <details className="panel provenance">
         <summary>Data and method</summary>
         <p><a href={run.dataset.source_url}>EIA-930 New England actual demand</a> · Snapshot retrieved {dateUtc(run.dataset.retrieved_at)}.</p>
-        <p>{run.config.model_id === "seasonal_naive"
-          ? `Weekly Seasonal Naive repeats the demand recorded ${run.config.season_hours} hours earlier.`
-          : `The model is refitted at each origin using the available history and a fixed ${run.config.season_hours}-hour seasonal period.`} The pooled MAE uses all scored forecast rows.</p>
+        <p>{method} The pooled MAE uses all scored forecast rows.</p>
         <p className="checksum"><span>Run ID</span> <code>{run.run_id}</code></p>
         <p className="checksum"><span>Fixture SHA-256</span> <code>{run.dataset.sha256}</code></p>
       </details>

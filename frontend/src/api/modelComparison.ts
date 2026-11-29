@@ -5,9 +5,10 @@ export const modelChoices = [
   { id: "seasonal_naive", label: "Seasonal Naive (weekly)" },
   { id: "auto_ets", label: "AutoETS" },
   { id: "auto_arima", label: "AutoARIMA" },
+  { id: "lightgbm", label: "LightGBM" },
 ] as const;
 
-export const challengerIds = ["auto_ets", "auto_arima"] as const;
+export const challengerIds = ["auto_ets", "auto_arima", "lightgbm"] as const;
 
 export type ModelExecution = {
   model_id: ModelId;
@@ -21,8 +22,24 @@ export type ModelExecution = {
   warnings: string[];
 };
 
-export type EvaluatedModel = { execution: ModelExecution; run: BaselineRun | null };
-export type EvaluatedShock = { execution: ModelExecution; scoring_ms: number | null; outcome: OutcomeShockRun | null };
+export type SignedErrors = { mean_forecast_error_mw: number; overforecast_count: number; score_count: number };
+
+export type ShockDiagnostics = {
+  clean: SignedErrors;
+  stressed: SignedErrors;
+  affected_clean: SignedErrors;
+  affected_stressed: SignedErrors;
+  affected_improved_count: number;
+  affected_worsened_count: number;
+};
+
+export type EvaluatedModel = { execution: ModelExecution; run: BaselineRun | null; signed_errors: SignedErrors | null };
+export type EvaluatedShock = {
+  execution: ModelExecution;
+  scoring_ms: number | null;
+  outcome: OutcomeShockRun | null;
+  diagnostics: ShockDiagnostics | null;
+};
 
 export type ModelEntries<Result> = Partial<Record<ModelId,
   { kind: "running" } | { kind: "error"; message: string } | { kind: "loaded"; result: Result }

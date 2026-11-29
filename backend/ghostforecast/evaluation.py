@@ -106,7 +106,7 @@ def evaluate_model(
         # Step one reaches the issue boundary. Scored lead one is the next hour.
         try:
             forecast = adapter.predict(
-                values[:train_count], CONFIG.horizon_hours + CONFIG.availability_lag_hours,
+                values[:train_count], CONFIG.horizon_hours + CONFIG.availability_lag_hours, history_end=train_end,
             )
         except Exception as error:
             raise ModelFitError(issue, len(folds) * CONFIG.horizon_hours) from error
@@ -148,4 +148,6 @@ def model_run_id(dataset: DemoDataset, model_id: ModelId) -> str:
     if model_id != ModelId.SEASONAL_NAIVE:
         identity["model_settings"] = dict(adapter.settings)
         identity["fit_protocol"] = {"blas_threads": 1, "scipy": version("scipy"), "coreforecast": version("coreforecast")}
+    if model_id == ModelId.LIGHTGBM:
+        identity["dependencies"]["lightgbm"] = version("lightgbm")
     return hashlib.sha256(json.dumps(identity, sort_keys=True).encode("utf-8")).hexdigest()

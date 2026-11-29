@@ -37,6 +37,7 @@ export default function StressTest({ baseline, result, model, setModel, entries,
   const unit = baseline?.dataset.unit ?? "MW";
   const modelLabel = modelChoices.find((choice) => choice.id === model)?.label;
   const selected = entries?.[model];
+  const diagnostics = selected?.kind === "loaded" ? selected.result.diagnostics : null;
 
   return (
     <>
@@ -104,6 +105,7 @@ export default function StressTest({ baseline, result, model, setModel, entries,
                   <details className="window-comparison">
                     <summary>Leads {result.config.first_affected_lead}–{result.config.last_affected_lead} only</summary>
                     <p>{number(result.window_summary.score_count)} matched scores across all folds. Clean MAE {metric(result.window_summary.clean_mae_mw)} {unit}, stressed MAE {metric(result.window_summary.stressed_mae_mw)} {unit}. Change <Change comparison={result.window_summary} unit={unit} />.</p>
+                    {diagnostics && <p>Clean signed error {signedMetric(diagnostics.affected_clean.mean_forecast_error_mw)} {unit}, stressed signed error {signedMetric(diagnostics.affected_stressed.mean_forecast_error_mw)} {unit}. Absolute error fell on {number(diagnostics.affected_improved_count)} targets and rose on {number(diagnostics.affected_worsened_count)}.</p>}
                   </details>
                 </section>
 

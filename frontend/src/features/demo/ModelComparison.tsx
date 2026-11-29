@@ -33,10 +33,12 @@ export default function ModelComparison(props: ComparisonProps) {
       <h2 id="model-comparison-heading">{scenario ? "Scenario comparison" : "Model comparison"}</h2>
       {props.kind === "shock" && props.label && <p className="comparison-preset">{props.label}</p>}
       <p className="secondary">{scenario ? "All models use the same outcome targets. Scoring reuses the clean forecasts." : "All models use the same UTC origins, cutoffs, and targets."}</p>
+      <p className="secondary">Signed error is forecast minus scoring target.</p>
       <div className="table-scroll" tabIndex={0} role="region" aria-label="Model comparison values, scrollable">
         <table>
           <thead><tr><th scope="col">Model</th><th scope="col">Clean MAE (MW)</th>
             {scenario && <><th scope="col">Stressed MAE (MW)</th><th scope="col">Change</th></>}
+            <th scope="col">{scenario ? "Stressed signed error (MW)" : "Signed error (MW)"}</th>
             <th scope="col">Clean evaluation</th>{scenario && <th scope="col">Shock scoring</th>}
             <th scope="col">Scores</th><th scope="col" className="model-status">Status</th></tr></thead>
           <tbody>{modelChoices.map(({ id, label }) => {
@@ -47,6 +49,8 @@ export default function ModelComparison(props: ComparisonProps) {
             const outcome = shock?.kind === "loaded" ? shock.result.outcome : null;
             const scoring = shock?.kind === "loaded" ? shock.result.scoring_ms : null;
             const cleanMae = clean?.kind === "loaded" ? clean.result.run?.summary.mae_mw : outcome?.summary.clean_mae_mw;
+            const signedError = clean?.kind === "loaded" ? clean.result.signed_errors?.mean_forecast_error_mw
+              : shock?.kind === "loaded" ? shock.result.diagnostics?.stressed.mean_forecast_error_mw : undefined;
             const fitFailed = execution?.status === "unavailable";
             const requestFailed = entry?.kind === "error";
             const unavailable = fitFailed || requestFailed;
@@ -56,6 +60,7 @@ export default function ModelComparison(props: ComparisonProps) {
                 <td>{cleanMae !== undefined ? metric(cleanMae) : "—"}</td>
                 {scenario && <><td>{outcome ? metric(outcome.summary.stressed_mae_mw) : "—"}</td>
                   <td>{outcome && outcome.summary.degradation_percent !== null ? `${signedMetric(outcome.summary.degradation_percent)}%` : "—"}</td></>}
+                <td>{signedError !== undefined ? signedMetric(signedError) : "—"}</td>
                 <td>{execution ? duration(execution.evaluation_ms) : "—"}</td>
                 {scenario && <td>{scoring !== null ? duration(scoring) : "—"}</td>}
                 <td>{execution ? `${number(execution.score_count)} / ${number(execution.expected_score_count)}` : "—"}</td>

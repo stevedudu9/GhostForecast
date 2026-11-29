@@ -1,6 +1,6 @@
 import logging
 import warnings
-from dataclasses import dataclass
+from dataclasses import dataclass, replace
 from datetime import datetime
 from pathlib import Path
 from tempfile import NamedTemporaryFile
@@ -12,6 +12,7 @@ from pydantic import TypeAdapter, ValidationError
 from threadpoolctl import threadpool_limits
 
 from .data import DemoDataset
+from .diagnostics import ShockDiagnostics, SignedErrors, clean_signed_errors, shock_diagnostics
 from .evaluation import CONFIG, FINAL_ORIGINS, BaselineRun, ModelFitError, model_run_id, run_demo_model
 from .models import MODEL_ADAPTERS, ModelId
 from .scenarios import OutcomeShockRun, OutcomeShockSeverity, run_outcome_shock
@@ -39,6 +40,7 @@ class ModelExecution:
 class EvaluatedModel:
     execution: ModelExecution
     run: BaselineRun | None
+    signed_errors: SignedErrors | None = None
 
 
 @dataclass(frozen=True)
@@ -46,6 +48,7 @@ class EvaluatedShock:
     execution: ModelExecution
     scoring_ms: float | None
     outcome: OutcomeShockRun | None
+    diagnostics: ShockDiagnostics | None = None
 
 
 MODEL_RESULT_CODEC = TypeAdapter(EvaluatedModel)
@@ -79,6 +82,7 @@ def _fit_model(dataset: DemoDataset, model_id: ModelId) -> EvaluatedModel:
             count, EXPECTED_SCORES, failure.issue_at if failure else None, messages,
         ),
         run=run,
+        signed_errors=clean_signed_errors(run) if run else None,
     )
 
 
@@ -106,6 +110,8 @@ class DemoModelResults:
                         and saved.run.summary.score_count == EXPECTED_SCORES
                         and len(saved.run.folds) == len(FINAL_ORIGINS)
                     ):
+                        if saved.signed_errors is None:
+                            saved = replace(saved, signed_errors=clean_signed_errors(saved.run))
                         self._latest[model_id] = saved
                         return saved
                 except (OSError, ValidationError):
@@ -142,4 +148,5 @@ class DemoModelResults:
             return EvaluatedShock(result.execution, None, None)
         start = perf_counter()
         outcome = run_outcome_shock(result.run, severity)
-        return EvaluatedShock(result.execution, (perf_counter() - start) * 1000, outcome)
+        diagnostics = shock_diagnostics(outcome)
+        return EvaluatedShock(result.execution, (perf_counter() - start) * 1000, outcome, diagnostics)

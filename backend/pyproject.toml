@@ -9,6 +9,7 @@ description = "GhostForecast local API scaffold"
 requires-python = ">=3.12"
 dependencies = [
     "fastapi==0.165.0",
+    "lightgbm==4.7.0",
     "numpy==2.5.5",
     "pydantic==2.14.4",
     "statsforecast==2.1.1",
@@ -23,7 +24,6 @@ dev = [
     "pytest==9.2.0",
 ]
 forecast = [
-    "lightgbm==4.7.0",
     "plotly==7.2.0",
 ]
 

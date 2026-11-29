@@ -50,8 +50,9 @@ def test_every_adapter_receives_only_the_available_prefix(model_id: ModelId, del
     )
 
     class RecordingAdapter:
-        def predict(self, history, steps):
+        def predict(self, history, steps, *, history_end):
             assert steps == 25
+            assert history_end == issue - HOUR
             assert list(history) == expected
             return np.full(steps, history[-1])
 
@@ -120,7 +121,7 @@ def test_pinned_api_aligns_every_model_and_shock(monkeypatch) -> None:
             pytest.skip("Prepare the pinned demo fixture to verify measured results")
         raise
 
-    for model_id in (ModelId.AUTO_ETS, ModelId.AUTO_ARIMA):
+    for model_id in (ModelId.AUTO_ETS, ModelId.AUTO_ARIMA, ModelId.LIGHTGBM):
         if not (comparison.ARTIFACT_DIR / f"{model_run_id(dataset, model_id)}.json").is_file():
             pytest.skip("Generate the benchmark with scripts/evaluate_model_benchmark.py")
 
@@ -140,6 +141,9 @@ def test_pinned_api_aligns_every_model_and_shock(monkeypatch) -> None:
             keys = [(fold["issue_at"], fold["train_end_at"], point["lead_hour"], point["target_at"], point["actual_mw"])
                     for fold in baseline["folds"] for point in fold["points"]]
             assert baseline["summary"]["mae_mw"] == pytest.approx(fsum(abs(p["actual_mw"] - p["forecast_mw"]) for p in rows) / 672)
+            errors = [point["forecast_mw"] - point["actual_mw"] for point in rows]
+            assert clean["signed_errors"]["mean_forecast_error_mw"] == pytest.approx(fsum(errors) / 672)
+            assert clean["signed_errors"]["overforecast_count"] == sum(error > 0 for error in errors)
             if reference is None:
                 reference = keys
                 assert baseline == client.get("/api/v1/demo/baseline").json()
@@ -165,5 +169,18 @@ def test_pinned_api_aligns_every_model_and_shock(monkeypatch) -> None:
                 assert simulated == reference_targets.setdefault(severity, simulated)
                 expected = fsum(abs(target - point["forecast_mw"]) for target, point in zip(simulated, rows, strict=True)) / 672
                 assert outcome["summary"]["stressed_mae_mw"] == pytest.approx(expected)
+                affected = [point for point in shocked_rows if 7 <= point["lead_hour"] <= 12]
+                clean_window = [point["forecast_mw"] - point["actual_mw"] for point in affected]
+                stressed_window = [point["forecast_mw"] - point["simulated_target_mw"] for point in affected]
+                diagnostics = wrapped["diagnostics"]
+                all_stressed_errors = [point["forecast_mw"] - target for point, target in zip(rows, simulated, strict=True)]
+                assert diagnostics["stressed"]["mean_forecast_error_mw"] == pytest.approx(fsum(all_stressed_errors) / 672)
+                assert diagnostics["affected_clean"]["mean_forecast_error_mw"] == pytest.approx(fsum(clean_window) / 168)
+                assert diagnostics["affected_stressed"]["mean_forecast_error_mw"] == pytest.approx(fsum(stressed_window) / 168)
+                assert diagnostics["affected_stressed"]["overforecast_count"] == sum(error > 0 for error in stressed_window)
+                assert diagnostics["affected_improved_count"] == sum(abs(stressed) < abs(clean) for clean, stressed in zip(clean_window, stressed_window, strict=True))
+                assert diagnostics["affected_worsened_count"] == sum(abs(stressed) > abs(clean) for clean, stressed in zip(clean_window, stressed_window, strict=True))
                 if severity == 0:
                     assert outcome["summary"]["stressed_mae_mw"] == baseline["summary"]["mae_mw"]
+                    assert diagnostics["clean"] == diagnostics["stressed"]
+                    assert diagnostics["affected_worsened_count"] == 0
