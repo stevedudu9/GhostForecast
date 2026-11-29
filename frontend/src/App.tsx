@@ -6,10 +6,11 @@ import type { ShockSeverity } from "./api/outcomeShock";
 import Backtest from "./features/demo/Backtest";
 import Dataset from "./features/demo/Dataset";
 import StressTest from "./features/demo/StressTest";
+import SurvivalMatrix from "./features/demo/SurvivalMatrix";
 
-const views = ["dataset", "backtest", "stress"] as const;
+const views = ["dataset", "backtest", "stress", "survival"] as const;
 type View = (typeof views)[number];
-const titles = { dataset: "Dataset", backtest: "Backtest", stress: "Stress test" };
+const titles = { dataset: "Dataset", backtest: "Backtest", stress: "Stress test", survival: "Survival matrix" };
 
 type RunState =
   | { kind: "idle" | "loading" }
@@ -37,6 +38,8 @@ function NavIcon({ view }: { view: View }) {
         <><ellipse cx="12" cy="6" rx="8" ry="3" /><path d="M4 6v12c0 4 16 4 16 0V6M4 12c0 4 16 4 16 0" /></>
       ) : view === "stress" ? (
         <path d="M9 3h6M10 3v6l-6 9a2 2 0 0 0 2 3h12a2 2 0 0 0 2-3l-6-9V3M8 14h8" />
+      ) : view === "survival" ? (
+        <><rect x="3" y="4" width="18" height="16" rx="2" /><path d="M3 10h18M3 15h18M9 4v16M15 4v16" /></>
       ) : (
         <><path d="M4 4v16h16M7 15l4-5 4 2 5-6" /><circle cx="20" cy="6" r="1.3" fill="currentColor" /></>
       )}
@@ -200,9 +203,12 @@ export default function App() {
         </div>
         <nav aria-label="Main navigation" className="navigation">
           {views.map((target) => (
-            <a key={target} href={`#${target}`} aria-current={view === target ? "page" : undefined}>
+            <a key={target} href={`#${target}`} aria-current={view === target ? "page" : undefined}
+              aria-label={target === "survival" ? titles[target] : undefined}>
               <NavIcon view={target} />
-              {titles[target]}
+              {target === "survival"
+                ? <><span className="matrix-nav-wide">{titles[target]}</span><span className="matrix-nav-short">Matrix</span></>
+                : titles[target]}
             </a>
           ))}
         </nav>
@@ -221,7 +227,7 @@ export default function App() {
               ? void runStress(severity, fetchShockModel, setShockGroup, false)
               : void runStress(outagePreset, fetchOutageModel, setOutageGroup, true)}
             foldIndex={foldIndex} setFoldIndex={setFoldIndex} />
-        ) : run ? (
+        ) : view === "survival" ? <SurvivalMatrix /> : run ? (
           <Backtest baseline={run} entries={cleanEntries} model={model} setModel={setModel}
             retry={(id) => void loadChallenger(id, run)} foldIndex={foldIndex} setFoldIndex={setFoldIndex} />
         ) : (

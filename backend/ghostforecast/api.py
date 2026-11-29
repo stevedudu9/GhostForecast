@@ -6,6 +6,7 @@ from .evaluation import BaselineRun, run_demo_baseline
 from .models import ModelId
 from .outages import InputOutagePreset
 from .scenarios import OutcomeShockRun, OutcomeShockSeverity, run_outcome_shock
+from .survival import SCENARIO_BY_ID, CellEvidence, SurvivalMatrix, build_survival_matrix, survival_evidence
 
 app = FastAPI(title="GhostForecast")
 model_results = DemoModelResults()
@@ -48,3 +49,16 @@ def demo_model_outcome_shock(model_id: ModelId, severity_percent: OutcomeShockSe
 @app.get("/api/v1/demo/models/{model_id}/historical-outage")
 def demo_model_historical_outage(model_id: ModelId, preset: InputOutagePreset) -> EvaluatedOutage:
     return model_results.historical_outage(_verified_dataset(), model_id, preset)
+
+
+@app.get("/api/v1/demo/survival")
+def demo_survival_matrix() -> SurvivalMatrix:
+    return build_survival_matrix(_verified_dataset(), model_results)
+
+
+@app.get("/api/v1/demo/survival/{model_id}/{scenario_id}")
+def demo_survival_evidence(model_id: ModelId, scenario_id: str) -> CellEvidence:
+    scenario = SCENARIO_BY_ID.get(scenario_id)
+    if scenario is None:
+        raise HTTPException(status_code=422, detail="Unknown frozen scenario.")
+    return survival_evidence(_verified_dataset(), model_results, model_id, scenario)

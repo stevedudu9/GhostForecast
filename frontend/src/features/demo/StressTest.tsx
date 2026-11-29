@@ -59,7 +59,8 @@ export default function StressTest({
     <>
       <header className="screen-heading backtest-heading">
         <div><h1 tabIndex={-1}>Stress test</h1>
-          <p>Test forecast sensitivity to changes in historical inputs or held-out demand.</p></div>
+          <p>Test forecast sensitivity to changes in historical inputs or held-out demand.</p>
+          {baseline && <p><a href="#survival">View survival matrix</a></p>}</div>
         {baseline && <ModelPicker model={model} onChange={setModel} />}
       </header>
       {!baseline ? (

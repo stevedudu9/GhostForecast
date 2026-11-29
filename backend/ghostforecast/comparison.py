@@ -117,45 +117,81 @@ def _fit_model(dataset: DemoDataset, model_id: ModelId) -> EvaluatedModel:
     return EvaluatedModel(execution, run, clean_signed_errors(run) if run else None)
 
 
+def score_shock(result: EvaluatedModel, severity: OutcomeShockSeverity) -> EvaluatedShock:
+    if result.run is None:
+        return EvaluatedShock(result.execution, None, None)
+    start = perf_counter()
+    outcome = run_outcome_shock(result.run, severity)
+    diagnostics = shock_diagnostics(outcome)
+    return EvaluatedShock(result.execution, (perf_counter() - start) * 1000, outcome, diagnostics)
+
+
 class DemoModelResults:
     def __init__(self, directory: Path | None = ARTIFACT_DIR) -> None:
         self.directory = directory
         self._locks = {model_id: Lock() for model_id in ModelId}
         self._latest: dict[ModelId, EvaluatedModel] = {}
+        self._failed: dict[ModelId, tuple[str, EvaluatedModel]] = {}
         self._outage_locks = {(model, preset): Lock() for model in ModelId for preset in InputOutagePreset}
         self._outages: dict[tuple[ModelId, InputOutagePreset], EvaluatedOutage] = {}
+        self._failed_outages: dict[tuple[ModelId, InputOutagePreset], tuple[str, EvaluatedOutage]] = {}
+
+    def cached_model(self, dataset: DemoDataset, model_id: ModelId) -> EvaluatedModel | None:
+        """Inspect in-memory or persisted results without waiting for an active fit."""
+        identity = model_run_id(dataset, model_id)
+        previous = self._latest.get(model_id)
+        if previous and previous.run and previous.run.run_id == identity:
+            return previous
+
+        failure = self._failed.get(model_id)
+        artifact = self.directory / f"{identity}.json" if self.directory else None
+        if artifact and artifact.is_file():
+            try:
+                saved = MODEL_RESULT_CODEC.validate_json(artifact.read_bytes())
+                if (
+                    saved.run and saved.run.run_id == identity and saved.run.dataset == dataset.metadata
+                    and saved.execution.model_id == model_id and saved.execution.status == "ready"
+                    and saved.execution.dataset_sha256 == dataset.metadata.sha256
+                    and saved.execution.score_count == EXPECTED_SCORES
+                    and saved.run.summary.score_count == EXPECTED_SCORES
+                    and len(saved.run.folds) == len(FINAL_ORIGINS)
+                ):
+                    if saved.signed_errors is None:
+                        saved = replace(saved, signed_errors=clean_signed_errors(saved.run))
+                    return saved
+            except (OSError, ValidationError):
+                LOGGER.warning("Unable to read the generated result for %s.", model_id)
+            return failure[1] if failure and failure[0] == identity else EvaluatedModel(
+                self._invalid_artifact(dataset, model_id), None,
+            )
+        return failure[1] if failure and failure[0] == identity else None
 
     def evaluate(self, dataset: DemoDataset, model_id: ModelId) -> EvaluatedModel:
-        identity = model_run_id(dataset, model_id)
         with self._locks[model_id]:
-            previous = self._latest.get(model_id)
-            if previous and previous.run and previous.run.run_id == identity:
-                return previous
+            saved = self.cached_model(dataset, model_id)
+            if saved and saved.run:
+                self._latest[model_id] = saved
+                return saved
 
-            artifact = self.directory / f"{identity}.json" if self.directory else None
-            if artifact and artifact.is_file():
-                try:
-                    saved = MODEL_RESULT_CODEC.validate_json(artifact.read_bytes())
-                    if (
-                        saved.run and saved.run.run_id == identity and saved.run.dataset == dataset.metadata
-                        and saved.execution.model_id == model_id and saved.execution.status == "ready"
-                        and saved.execution.score_count == EXPECTED_SCORES
-                        and saved.run.summary.score_count == EXPECTED_SCORES
-                        and len(saved.run.folds) == len(FINAL_ORIGINS)
-                    ):
-                        if saved.signed_errors is None:
-                            saved = replace(saved, signed_errors=clean_signed_errors(saved.run))
-                        self._latest[model_id] = saved
-                        return saved
-                except (OSError, ValidationError):
-                    LOGGER.warning("Unable to read the generated result for %s. Recomputing it.", model_id)
-
+            identity = model_run_id(dataset, model_id)
             result = _fit_model(dataset, model_id)
             if result.run:
                 self._latest[model_id] = result
-                if artifact:
+                self._failed.pop(model_id, None)
+                if self.directory:
+                    artifact = self.directory / f"{identity}.json"
                     self._write_artifact(artifact, MODEL_RESULT_CODEC.dump_json(result), model_id)
+            else:
+                self._failed[model_id] = (identity, result)
             return result
+
+    @staticmethod
+    def _invalid_artifact(dataset: DemoDataset, model_id: ModelId) -> ModelExecution:
+        return ModelExecution(
+            model_id, MODEL_ADAPTERS[model_id].label, dataset.metadata.sha256,
+            "unavailable", 0, 0, EXPECTED_SCORES, None, (),
+            "The saved result could not be verified. Rerun this benchmark.",
+        )
 
     @staticmethod
     def _write_artifact(path: Path, payload: bytes, model_id: ModelId) -> None:
@@ -176,13 +212,39 @@ class DemoModelResults:
                     LOGGER.warning("Unable to remove a temporary model result")
 
     def shock(self, dataset: DemoDataset, model_id: ModelId, severity: OutcomeShockSeverity) -> EvaluatedShock:
-        result = self.evaluate(dataset, model_id)
-        if result.run is None:
-            return EvaluatedShock(result.execution, None, None)
-        start = perf_counter()
-        outcome = run_outcome_shock(result.run, severity)
-        diagnostics = shock_diagnostics(outcome)
-        return EvaluatedShock(result.execution, (perf_counter() - start) * 1000, outcome, diagnostics)
+        return score_shock(self.evaluate(dataset, model_id), severity)
+
+    def cached_outage(
+        self, dataset: DemoDataset, model_id: ModelId, baseline: BaselineRun, preset: InputOutagePreset,
+    ) -> EvaluatedOutage | None:
+        config = OUTAGE_CONFIGS[preset]
+        identity = historical_outage_run_id(baseline.run_id, config)
+        key = (model_id, preset)
+        previous = self._outages.get(key)
+        if previous and previous.outcome and previous.outcome.run_id == identity:
+            return previous
+
+        failure = self._failed_outages.get(key)
+        artifact = self.directory / f"outage-{identity}.json" if self.directory else None
+        if artifact and artifact.is_file():
+            try:
+                saved = OUTAGE_RESULT_CODEC.validate_json(artifact.read_bytes())
+                if (
+                    saved.outcome and saved.outcome.run_id == identity
+                    and saved.outcome.baseline_run_id == baseline.run_id and saved.outcome.config == config
+                    and saved.execution.model_id == model_id and saved.execution.status == "ready"
+                    and saved.execution.dataset_sha256 == dataset.metadata.sha256
+                    and saved.execution.score_count == EXPECTED_SCORES
+                    and saved.outcome.summary.score_count == EXPECTED_SCORES
+                    and len(saved.outcome.folds) == len(FINAL_ORIGINS)
+                ):
+                    return saved
+            except (OSError, ValidationError):
+                LOGGER.warning("Unable to read the generated outage result for %s.", model_id)
+            return failure[1] if failure and failure[0] == identity else EvaluatedOutage(
+                self._invalid_artifact(dataset, model_id), None, None,
+            )
+        return failure[1] if failure and failure[0] == identity else None
 
     def historical_outage(
         self, dataset: DemoDataset, model_id: ModelId, preset: InputOutagePreset,
@@ -199,25 +261,10 @@ class DemoModelResults:
         identity = historical_outage_run_id(baseline.run_id, config)
         key = (model_id, preset)
         with self._outage_locks[key]:
-            previous = self._outages.get(key)
-            if previous and previous.outcome and previous.outcome.run_id == identity:
-                return previous
-            artifact = self.directory / f"outage-{identity}.json" if self.directory else None
-            if artifact and artifact.is_file():
-                try:
-                    saved = OUTAGE_RESULT_CODEC.validate_json(artifact.read_bytes())
-                    if (
-                        saved.outcome and saved.outcome.run_id == identity
-                        and saved.outcome.baseline_run_id == baseline.run_id and saved.outcome.config == config
-                        and saved.execution.model_id == model_id and saved.execution.status == "ready"
-                        and saved.execution.dataset_sha256 == dataset.metadata.sha256
-                        and saved.outcome.summary.score_count == EXPECTED_SCORES
-                        and len(saved.outcome.folds) == len(FINAL_ORIGINS)
-                    ):
-                        self._outages[key] = saved
-                        return saved
-                except (OSError, ValidationError):
-                    LOGGER.warning("Unable to read the generated outage result for %s. Recomputing it.", model_id)
+            saved = self.cached_outage(dataset, model_id, baseline, preset)
+            if saved and saved.outcome:
+                self._outages[key] = saved
+                return saved
 
             if preset == InputOutagePreset.NONE:
                 execution = replace(clean.execution, evaluation_ms=0, warnings=())
@@ -227,13 +274,17 @@ class DemoModelResults:
                     dataset, MODEL_ADAPTERS[model_id], baseline, config,
                 ))
             if evaluated is None:
-                return EvaluatedOutage(execution, None, None)
+                failed = EvaluatedOutage(execution, None, None)
+                self._failed_outages[key] = (identity, failed)
+                return failed
 
             start = perf_counter()
             forecasts, evidence = evaluated
             outcome = score_historical_outage(baseline, config, forecasts, evidence)
             result = EvaluatedOutage(execution, (perf_counter() - start) * 1000, outcome)
             self._outages[key] = result
-            if artifact:
+            self._failed_outages.pop(key, None)
+            if self.directory:
+                artifact = self.directory / f"outage-{identity}.json"
                 self._write_artifact(artifact, OUTAGE_RESULT_CODEC.dump_json(result), model_id)
             return result

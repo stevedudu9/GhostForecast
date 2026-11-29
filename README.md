@@ -38,6 +38,8 @@ Backtest and Stress test compare Seasonal Naive, AutoETS, AutoARIMA, and LightGB
 
 The [classical challenger settings](.kiro/specs/classical-models/design.md) and [LightGBM protocol](.kiro/specs/lightgbm/design.md) were frozen before evaluation. The command and API share a cache. An unavailable model remains visible with the failed issue and number of completed scores.
 
+Open **Survival matrix** to inspect the saved four-model benchmark, the five nonzero presets and the two zero-stress controls. Choose a metric or open a cell for fold-level evidence and the matching Seasonal Naive comparison. The matrix and evidence endpoints only read saved forecast runs. Outcome shock scores can be derived immediately from saved clean forecasts. Use the benchmark commands above to prepare missing fits and refresh the matrix afterward. The two zero-stress controls appear in the grid and are excluded from robustness summaries.
+
 Run the checks from the repository root.
 
 ```powershell

@@ -48,6 +48,8 @@ Use models as rows and `clean` plus named scenario/severity pairs as columns. Sh
 
 Each finding should reference its model, scenario, severity, absolute or relative change, denominator, and clean control. The investigator consumes computed evidence and may only render supported claims. Counts and units come from result records. Intentional examples and expected values belong in tests, while the demo and write-up must use computed results.
 
+The robustness summary uses the two nonzero outcome shocks and the three nonzero historical outages. Show the clean reference and both zero-stress controls separately. Calculate the arithmetic mean and maximum of the five pooled, unrounded scenario MAEs and of the five relative changes where defined. An incomplete grid leaves the corresponding full-set aggregate unavailable. Report the number exceeding tolerance alongside the number scored. These are summaries across the declared test set. The experiment supplies no scenario probabilities. Select the smallest MAE or relative degradation per column and the signed error closest to zero, keeping exact ties and excluding undefined values. Mean signed error measures bias and can cancel errors in opposite directions.
+
 ## Tests that protect the protocol
 
 | Test | Expected invariant |
