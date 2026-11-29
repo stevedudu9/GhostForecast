@@ -30,6 +30,8 @@ Fix model settings, final origins, severity, and affected windows in advance. Co
 | Simulated outcome shock | Multiply observed leads 7–12 by `1 + severity` at each origin. Initial preset severities are 0%, 10%, and 25%. | Keep clean forecasts and intervals fixed. Score against the simulated outcomes and display them as simulated. Retain the source observations for comparison and later fold history. |
 | Historical-input corruption | Mask the latest `duration_hours` available history rows in each fold and carry the last earlier observed value forward for this preset. Initial durations are 0, 6, and 24 hours. | Rebuild features and refit or rerun from corrupted history. Score against the original held-out observations. Require an earlier observed value for the fill. |
 
+The [frozen historical outage design](../.kiro/specs/historical-outage/design.md) defines those three presets and a separate 24-hour weekly-reference mask covering `c − 167h` through `c − 144h`. The extra window is set by Seasonal Naive's declared forecast inputs. Each fold starts from a fresh observed snapshot and fills only the outage block using its preceding input. The experiment keeps all held-out observations and the clean benchmark unchanged.
+
 Report the affected interval and its units. Compute pooled degradation over all leads with the same weights as the clean control, and allow an affected-lead view for the outcome shock. Later presets can add phase changes, ramps, flatlines, or seeded noise. These simulations measure sensitivity under specified modifications and provide no causal predictions.
 
 ## Conformal calibration

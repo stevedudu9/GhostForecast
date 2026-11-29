@@ -6,7 +6,7 @@ GhostForecast is a forecast reliability platform for a solo AWS Kiroween 2026 Fr
 
 ## Project status
 
-The first feature runs **one electricity series → Seasonal Naive → rolling-origin evaluation → MAE → FastAPI → browser**. Open Dataset and choose **Run baseline**. Backtest opens with the pooled result and the latest daily fold. Then open **Stress test** to compare the matched clean evaluation with a simulated outcome shock. The [baseline spec](.kiro/specs/baseline-forecasting/requirements.md) and [outcome shock spec](.kiro/specs/outcome-shock/design.md) record the contracts.
+The first feature runs **one electricity series → Seasonal Naive → rolling-origin evaluation → MAE → FastAPI → browser**. Open Dataset and choose **Run baseline**. Backtest opens with the pooled result and the latest daily fold. Then open **Stress test** to run an outcome shock on the scoring target or rerun forecasts under a historical input outage. See the [baseline spec](.kiro/specs/baseline-forecasting/requirements.md), [outcome shock spec](.kiro/specs/outcome-shock/design.md), and [historical outage spec](.kiro/specs/historical-outage/design.md).
 
 ## Local setup
 
@@ -33,6 +33,7 @@ Backtest and Stress test compare Seasonal Naive, AutoETS, AutoARIMA, and LightGB
 
 ```powershell
 .\.venv\Scripts\python.exe scripts/evaluate_model_benchmark.py
+.\.venv\Scripts\python.exe scripts/evaluate_model_benchmark.py --outage none --outage recent_6h --outage recent_24h --outage weekly_reference_24h
 ```
 
 The [classical challenger settings](.kiro/specs/classical-models/design.md) and [LightGBM protocol](.kiro/specs/lightgbm/design.md) were frozen before evaluation. The command and API share a cache. An unavailable model remains visible with the failed issue and number of completed scores.

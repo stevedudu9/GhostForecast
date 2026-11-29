@@ -2,7 +2,7 @@ import hashlib
 import json
 import math
 from bisect import bisect_right
-from collections.abc import Sequence
+from collections.abc import Callable, Sequence
 from dataclasses import asdict, dataclass, replace
 from datetime import datetime, timedelta, timezone
 from importlib.metadata import version
@@ -72,6 +72,13 @@ class ModelFitError(RuntimeError):
         self.completed_score_count = completed_score_count
 
 
+class InsufficientHistoryError(ValueError):
+    def __init__(self, issue_at: datetime, completed_score_count: int) -> None:
+        super().__init__(f"Incomplete available history for issue {issue_at.isoformat()}")
+        self.issue_at = issue_at
+        self.completed_score_count = completed_score_count
+
+
 def summarize(folds: Sequence[FoldResult]) -> RunSummary:
     score_count = sum(len(fold.points) for fold in folds)
     errors = (
@@ -91,6 +98,7 @@ def evaluate_baseline(
 def evaluate_model(
     observations: Sequence[Observation], adapter: ForecastAdapter,
     origins: Sequence[datetime] = FINAL_ORIGINS,
+    *, transform_history: Callable[[Sequence[float], datetime], Sequence[float]] | None = None,
 ) -> tuple[FoldResult, ...]:
     timestamps = [observation.timestamp for observation in observations]
     values = [observation.demand_mw for observation in observations]
@@ -101,12 +109,15 @@ def evaluate_model(
         train_end = issue - CONFIG.availability_lag_hours * HOUR
         train_count = bisect_right(timestamps, train_end)
         if train_count < MIN_HISTORY_HOURS or timestamps[train_count - 1] != train_end:
-            raise ValueError(f"Incomplete available history for issue {issue.isoformat()}")
+            raise InsufficientHistoryError(issue, len(folds) * CONFIG.horizon_hours)
 
         # Step one reaches the issue boundary. Scored lead one is the next hour.
         try:
+            history = values[:train_count]
+            if transform_history is not None:
+                history = transform_history(history, train_end)
             forecast = adapter.predict(
-                values[:train_count], CONFIG.horizon_hours + CONFIG.availability_lag_hours, history_end=train_end,
+                history, CONFIG.horizon_hours + CONFIG.availability_lag_hours, history_end=train_end,
             )
         except Exception as error:
             raise ModelFitError(issue, len(folds) * CONFIG.horizon_hours) from error

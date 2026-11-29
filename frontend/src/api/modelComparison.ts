@@ -1,4 +1,5 @@
 import { fetchDemoResult, type BaselineRun, type ModelId } from "./baseline";
+import type { HistoricalOutageRun, OutagePreset } from "./historicalOutage";
 import type { OutcomeShockRun, ShockSeverity } from "./outcomeShock";
 
 export const modelChoices = [
@@ -20,6 +21,7 @@ export type ModelExecution = {
   expected_score_count: number;
   failed_issue_at: string | null;
   warnings: string[];
+  failure_reason?: string | null;
 };
 
 export type SignedErrors = { mean_forecast_error_mw: number; overforecast_count: number; score_count: number };
@@ -41,6 +43,12 @@ export type EvaluatedShock = {
   diagnostics: ShockDiagnostics | null;
 };
 
+export type EvaluatedOutage = {
+  execution: ModelExecution;
+  scoring_ms: number | null;
+  outcome: HistoricalOutageRun | null;
+};
+
 export type ModelEntries<Result> = Partial<Record<ModelId,
   { kind: "running" } | { kind: "error"; message: string } | { kind: "loaded"; result: Result }
 >>;
@@ -51,4 +59,8 @@ export function fetchCleanModel(model: ModelId, signal: AbortSignal): Promise<Ev
 
 export function fetchShockModel(model: ModelId, severity: ShockSeverity, signal: AbortSignal): Promise<EvaluatedShock> {
   return fetchDemoResult(`/api/v1/demo/models/${model}/outcome-shock?severity_percent=${severity}`, "stress test", signal);
+}
+
+export function fetchOutageModel(model: ModelId, preset: OutagePreset, signal: AbortSignal): Promise<EvaluatedOutage> {
+  return fetchDemoResult(`/api/v1/demo/models/${model}/historical-outage?preset=${preset}`, "historical outage", signal);
 }

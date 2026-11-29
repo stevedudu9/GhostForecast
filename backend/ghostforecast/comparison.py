@@ -1,20 +1,27 @@
 import logging
 import warnings
+from collections.abc import Callable
 from dataclasses import dataclass, replace
 from datetime import datetime
 from pathlib import Path
 from tempfile import NamedTemporaryFile
 from threading import Lock
 from time import perf_counter
-from typing import Literal
+from typing import Literal, TypeVar
 
 from pydantic import TypeAdapter, ValidationError
 from threadpoolctl import threadpool_limits
 
 from .data import DemoDataset
 from .diagnostics import ShockDiagnostics, SignedErrors, clean_signed_errors, shock_diagnostics
-from .evaluation import CONFIG, FINAL_ORIGINS, BaselineRun, ModelFitError, model_run_id, run_demo_model
+from .evaluation import (
+    CONFIG, FINAL_ORIGINS, BaselineRun, InsufficientHistoryError, ModelFitError, model_run_id, run_demo_model,
+)
 from .models import MODEL_ADAPTERS, ModelId
+from .outages import (
+    OUTAGE_CONFIGS, HistoricalOutageRun, InputOutagePreset, InsufficientOutageHistory,
+    evaluate_outage_forecasts, historical_outage_run_id, score_historical_outage,
+)
 from .scenarios import OutcomeShockRun, OutcomeShockSeverity, run_outcome_shock
 
 LOGGER = logging.getLogger(__name__)
@@ -34,6 +41,7 @@ class ModelExecution:
     expected_score_count: int
     failed_issue_at: datetime | None
     warnings: tuple[str, ...]
+    failure_reason: str | None = None
 
 
 @dataclass(frozen=True)
@@ -51,39 +59,62 @@ class EvaluatedShock:
     diagnostics: ShockDiagnostics | None = None
 
 
+@dataclass(frozen=True)
+class EvaluatedOutage:
+    execution: ModelExecution
+    scoring_ms: float | None
+    outcome: HistoricalOutageRun | None
+
+
 MODEL_RESULT_CODEC = TypeAdapter(EvaluatedModel)
+OUTAGE_RESULT_CODEC = TypeAdapter(EvaluatedOutage)
+FitResult = TypeVar("FitResult")
 
 
-def _fit_model(dataset: DemoDataset, model_id: ModelId) -> EvaluatedModel:
+def _measure_fit(
+    dataset: DemoDataset, model_id: ModelId, fit: Callable[[], FitResult],
+) -> tuple[ModelExecution, FitResult | None]:
     messages: tuple[str, ...] = ()
     failure = None
     run = None
     start = perf_counter()
     try:
         if model_id == ModelId.SEASONAL_NAIVE:
-            run = run_demo_model(dataset, model_id)
+            run = fit()
         else:
             # BLAS thread limits and warning filters are process-wide settings.
             with CHALLENGER_FIT_LOCK, threadpool_limits(limits=1, user_api="blas"):
                 start = perf_counter()
                 with warnings.catch_warnings(record=True) as recorded:
                     warnings.simplefilter("always", UserWarning)
-                    run = run_demo_model(dataset, model_id)
-                messages = tuple(dict.fromkeys(str(item.message) for item in recorded))
-    except ModelFitError as error:
-        LOGGER.exception("%s failed at the %s UTC origin", model_id, error.issue_at)
+                    try:
+                        run = fit()
+                    finally:
+                        messages = tuple(dict.fromkeys(str(item.message) for item in recorded))
+    except (ModelFitError, InsufficientHistoryError) as error:
+        LOGGER.exception("%s evaluation failed at the %s UTC origin", model_id, error.issue_at)
         failure = error
 
-    count = run.summary.score_count if run else failure.completed_score_count if failure else 0
-    return EvaluatedModel(
-        execution=ModelExecution(
-            model_id, MODEL_ADAPTERS[model_id].label, dataset.metadata.sha256,
-            "ready" if run else "unavailable", (perf_counter() - start) * 1000,
-            count, EXPECTED_SCORES, failure.issue_at if failure else None, messages,
-        ),
-        run=run,
-        signed_errors=clean_signed_errors(run) if run else None,
+    failure_reason = None
+    if isinstance(failure, InsufficientHistoryError):
+        failure_reason = "Available history is incomplete or below the minimum training length."
+    elif failure:
+        cause = failure.__cause__
+        failure_reason = str(cause) if isinstance(cause, InsufficientOutageHistory) else "The forecast fit failed."
+    execution = ModelExecution(
+        model_id, MODEL_ADAPTERS[model_id].label, dataset.metadata.sha256,
+        "ready" if run is not None else "unavailable", (perf_counter() - start) * 1000,
+        failure.completed_score_count if failure else EXPECTED_SCORES, EXPECTED_SCORES,
+        failure.issue_at if failure else None, messages, failure_reason,
     )
+    return execution, run
+
+
+def _fit_model(dataset: DemoDataset, model_id: ModelId) -> EvaluatedModel:
+    execution, run = _measure_fit(dataset, model_id, lambda: run_demo_model(dataset, model_id))
+    if run:
+        execution = replace(execution, score_count=run.summary.score_count)
+    return EvaluatedModel(execution, run, clean_signed_errors(run) if run else None)
 
 
 class DemoModelResults:
@@ -91,6 +122,8 @@ class DemoModelResults:
         self.directory = directory
         self._locks = {model_id: Lock() for model_id in ModelId}
         self._latest: dict[ModelId, EvaluatedModel] = {}
+        self._outage_locks = {(model, preset): Lock() for model in ModelId for preset in InputOutagePreset}
+        self._outages: dict[tuple[ModelId, InputOutagePreset], EvaluatedOutage] = {}
 
     def evaluate(self, dataset: DemoDataset, model_id: ModelId) -> EvaluatedModel:
         identity = model_run_id(dataset, model_id)
@@ -121,20 +154,20 @@ class DemoModelResults:
             if result.run:
                 self._latest[model_id] = result
                 if artifact:
-                    self._write_artifact(artifact, result)
+                    self._write_artifact(artifact, MODEL_RESULT_CODEC.dump_json(result), model_id)
             return result
 
     @staticmethod
-    def _write_artifact(path: Path, result: EvaluatedModel) -> None:
+    def _write_artifact(path: Path, payload: bytes, model_id: ModelId) -> None:
         temporary_path = None
         try:
             path.parent.mkdir(parents=True, exist_ok=True)
             with NamedTemporaryFile(dir=path.parent, suffix=".tmp", delete=False) as temporary:
                 temporary_path = Path(temporary.name)
-                temporary.write(MODEL_RESULT_CODEC.dump_json(result))
+                temporary.write(payload)
             temporary_path.replace(path)
         except OSError:
-            LOGGER.warning("Unable to persist the computed result for %s", result.execution.model_id)
+            LOGGER.warning("Unable to persist the computed result for %s", model_id)
         finally:
             if temporary_path:
                 try:
@@ -150,3 +183,57 @@ class DemoModelResults:
         outcome = run_outcome_shock(result.run, severity)
         diagnostics = shock_diagnostics(outcome)
         return EvaluatedShock(result.execution, (perf_counter() - start) * 1000, outcome, diagnostics)
+
+    def historical_outage(
+        self, dataset: DemoDataset, model_id: ModelId, preset: InputOutagePreset,
+    ) -> EvaluatedOutage:
+        clean = self.evaluate(dataset, model_id)
+        baseline = clean.run
+        if baseline is None:
+            execution = replace(clean.execution, failure_reason="Clean benchmark unavailable. " + (
+                clean.execution.failure_reason or "The forecast fit failed."
+            ))
+            return EvaluatedOutage(execution, None, None)
+
+        config = OUTAGE_CONFIGS[preset]
+        identity = historical_outage_run_id(baseline.run_id, config)
+        key = (model_id, preset)
+        with self._outage_locks[key]:
+            previous = self._outages.get(key)
+            if previous and previous.outcome and previous.outcome.run_id == identity:
+                return previous
+            artifact = self.directory / f"outage-{identity}.json" if self.directory else None
+            if artifact and artifact.is_file():
+                try:
+                    saved = OUTAGE_RESULT_CODEC.validate_json(artifact.read_bytes())
+                    if (
+                        saved.outcome and saved.outcome.run_id == identity
+                        and saved.outcome.baseline_run_id == baseline.run_id and saved.outcome.config == config
+                        and saved.execution.model_id == model_id and saved.execution.status == "ready"
+                        and saved.execution.dataset_sha256 == dataset.metadata.sha256
+                        and saved.outcome.summary.score_count == EXPECTED_SCORES
+                        and len(saved.outcome.folds) == len(FINAL_ORIGINS)
+                    ):
+                        self._outages[key] = saved
+                        return saved
+                except (OSError, ValidationError):
+                    LOGGER.warning("Unable to read the generated outage result for %s. Recomputing it.", model_id)
+
+            if preset == InputOutagePreset.NONE:
+                execution = replace(clean.execution, evaluation_ms=0, warnings=())
+                evaluated = (baseline.folds, {})
+            else:
+                execution, evaluated = _measure_fit(dataset, model_id, lambda: evaluate_outage_forecasts(
+                    dataset, MODEL_ADAPTERS[model_id], baseline, config,
+                ))
+            if evaluated is None:
+                return EvaluatedOutage(execution, None, None)
+
+            start = perf_counter()
+            forecasts, evidence = evaluated
+            outcome = score_historical_outage(baseline, config, forecasts, evidence)
+            result = EvaluatedOutage(execution, (perf_counter() - start) * 1000, outcome)
+            self._outages[key] = result
+            if artifact:
+                self._write_artifact(artifact, OUTAGE_RESULT_CODEC.dump_json(result), model_id)
+            return result

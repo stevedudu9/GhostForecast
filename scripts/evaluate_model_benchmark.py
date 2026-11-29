@@ -5,12 +5,14 @@ import argparse
 from ghostforecast.comparison import DemoModelResults
 from ghostforecast.data import load_demo_dataset
 from ghostforecast.models import ModelId
+from ghostforecast.outages import InputOutagePreset
 from ghostforecast.scenarios import OutcomeShockSeverity
 
 
 def main() -> None:
     parser = argparse.ArgumentParser(description=__doc__)
     parser.add_argument("models", nargs="*", metavar="MODEL", help=", ".join(model.value for model in ModelId))
+    parser.add_argument("--outage", type=InputOutagePreset, choices=list(InputOutagePreset), action="append")
     args = parser.parse_args()
     try:
         models = [ModelId(value) for value in args.models] or list(ModelId)
@@ -22,6 +24,21 @@ def main() -> None:
     complete = True
     for model_id in models:
         print(f"Evaluating {model_id.value}...", flush=True)
+        if args.outage:
+            for preset in args.outage:
+                outage = results.historical_outage(dataset, model_id, preset)
+                print(f"  {preset.value} {outage.execution}", flush=True)
+                if outage.outcome is None:
+                    complete = False
+                    continue
+                print(f"    {outage.outcome.summary}", flush=True)
+                print(
+                    f"    Clean signed error {outage.outcome.clean_signed_errors.mean_forecast_error_mw:+.6f} MW, "
+                    f"outage signed error {outage.outcome.corrupted_signed_errors.mean_forecast_error_mw:+.6f} MW, "
+                    f"scoring {outage.scoring_ms:.3f} ms",
+                    flush=True,
+                )
+            continue
         result = results.evaluate(dataset, model_id)
         print(result.execution, flush=True)
         if result.run is None:

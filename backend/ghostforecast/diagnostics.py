@@ -23,12 +23,12 @@ class ShockDiagnostics:
     affected_worsened_count: int
 
 
-def _summarize(errors: Sequence[float]) -> SignedErrors:
+def summarize_signed_errors(errors: Sequence[float]) -> SignedErrors:
     return SignedErrors(fsum(errors) / len(errors), sum(error > 0 for error in errors), len(errors))
 
 
 def clean_signed_errors(run: BaselineRun) -> SignedErrors:
-    return _summarize([point.forecast_mw - point.actual_mw for fold in run.folds for point in fold.points])
+    return summarize_signed_errors([point.forecast_mw - point.actual_mw for fold in run.folds for point in fold.points])
 
 
 def shock_diagnostics(run: OutcomeShockRun) -> ShockDiagnostics:
@@ -48,8 +48,8 @@ def shock_diagnostics(run: OutcomeShockRun) -> ShockDiagnostics:
 
     pairs = list(zip(affected_clean, affected_stressed, strict=True))
     return ShockDiagnostics(
-        clean=_summarize(clean_errors), stressed=_summarize(stressed_errors),
-        affected_clean=_summarize(affected_clean), affected_stressed=_summarize(affected_stressed),
+        clean=summarize_signed_errors(clean_errors), stressed=summarize_signed_errors(stressed_errors),
+        affected_clean=summarize_signed_errors(affected_clean), affected_stressed=summarize_signed_errors(affected_stressed),
         affected_improved_count=sum(abs(stressed) < abs(clean) for clean, stressed in pairs),
         affected_worsened_count=sum(abs(stressed) > abs(clean) for clean, stressed in pairs),
     )

@@ -90,7 +90,7 @@ h2 { font-size: 20px; line-height: 28px; font-weight: 650; }
 .run-settings dt { color: var(--secondary); font-size: 14px; margin-bottom: 4px; }
 .model-picker { min-width: 0; }
 .model-picker label { display: block; color: var(--secondary); font-size: 14px; margin-bottom: 4px; }
-.model-picker select {
+.model-picker select, .outage-picker select {
   min-height: 44px;
   max-width: 100%;
   padding: 7px 10px;
@@ -324,6 +324,10 @@ tbody tr:nth-child(even) { background: #1f2732; }
 .severity-fieldset { margin-top: 20px; min-width: 0; }
 .severity-fieldset legend { font-weight: 600; margin-bottom: 7px; }
 .severity-options { display: flex; flex-wrap: wrap; gap: 8px; }
+.scenario-types { margin-bottom: 12px; }
+.outage-picker { display: grid; gap: 6px; margin: 16px 0 8px; }
+.outage-picker label { font-weight: 600; }
+.history-note { padding: 0 14px 12px; color: var(--secondary); font-size: 14px; }
 .severity-option {
   display: flex;
   align-items: center;
@@ -378,6 +382,7 @@ tbody tr:nth-child(even) { background: #1f2732; }
 .stress-results .fold-facts div { grid-template-columns: 91px minmax(0, 1fr); }
 .stress-chart-note { color: var(--secondary); font-size: 14px; margin-bottom: 8px; }
 .simulated-swatch { border-color: var(--amber); border-top-style: dotted; }
+.outage-swatch { border-color: #C5ACF2; border-top-style: dashed; }
 .simulated-value { color: var(--amber); font-weight: 650; }
 
 @media (min-width: 1280px) {

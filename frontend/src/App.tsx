@@ -1,6 +1,7 @@
 import { useEffect, useRef, useState } from "react";
 import type { BaselineRun, ModelId } from "./api/baseline";
-import { challengerIds, fetchCleanModel, fetchShockModel, type EvaluatedModel, type EvaluatedShock, type ModelEntries } from "./api/modelComparison";
+import type { OutagePreset } from "./api/historicalOutage";
+import { challengerIds, fetchCleanModel, fetchOutageModel, fetchShockModel, type EvaluatedModel, type EvaluatedOutage, type EvaluatedShock, type ModelEntries } from "./api/modelComparison";
 import type { ShockSeverity } from "./api/outcomeShock";
 import Backtest from "./features/demo/Backtest";
 import Dataset from "./features/demo/Dataset";
@@ -15,11 +16,12 @@ type RunState =
   | { kind: "error"; message: string }
   | { kind: "ready"; run: BaselineRun };
 
-type ShockGroup = {
+type StressGroup<Preset, Result> = {
   baselineRunId: string;
-  severity: ShockSeverity;
-  entries: ModelEntries<EvaluatedShock>;
+  preset: Preset;
+  entries: ModelEntries<Result>;
 };
+type StressMode = "outcome" | "outage";
 
 const coldFitTimeout = 15 * 60_000;
 
@@ -49,7 +51,10 @@ export default function App() {
   const [model, setModel] = useState<ModelId>("seasonal_naive");
   const [cleanEntries, setCleanEntries] = useState<ModelEntries<EvaluatedModel>>({});
   const [severity, setSeverity] = useState<ShockSeverity>(0);
-  const [shockGroup, setShockGroup] = useState<ShockGroup | null>(null);
+  const [stressMode, setStressMode] = useState<StressMode>("outcome");
+  const [outagePreset, setOutagePreset] = useState<OutagePreset>("none");
+  const [shockGroup, setShockGroup] = useState<StressGroup<ShockSeverity, EvaluatedShock> | null>(null);
+  const [outageGroup, setOutageGroup] = useState<StressGroup<OutagePreset, EvaluatedOutage> | null>(null);
   const [shockBusy, setShockBusy] = useState(false);
   const [shockError, setShockError] = useState<string | null>(null);
   const baselineRequest = useRef<AbortController | null>(null);
@@ -62,6 +67,7 @@ export default function App() {
   const busy = state.kind === "loading";
   const challengersBusy = challengerIds.some((id) => cleanEntries[id]?.kind === "running");
   const activeShock = shockGroup?.baselineRunId === run?.run_id ? shockGroup : null;
+  const activeOutage = outageGroup?.baselineRunId === run?.run_id ? outageGroup : null;
   const selectedShock = activeShock?.entries[model];
   const shockResult = selectedShock?.kind === "loaded" ? selectedShock.result.outcome : null;
 
@@ -134,7 +140,12 @@ export default function App() {
     }
   }
 
-  async function runShock() {
+  async function runStress<Preset, Result extends EvaluatedShock | EvaluatedOutage>(
+    preset: Preset,
+    fetchResult: (id: ModelId, preset: Preset, signal: AbortSignal) => Promise<Result>,
+    setGroup: React.Dispatch<React.SetStateAction<StressGroup<Preset, Result> | null>>,
+    showReferenceFailure: boolean,
+  ) {
     if (!run || shockRequest.current) return;
     const request = new AbortController();
     shockRequest.current = request;
@@ -143,18 +154,19 @@ export default function App() {
 
     try {
       const signal = AbortSignal.any([request.signal, AbortSignal.timeout(coldFitTimeout)]);
-      const reference = await fetchShockModel("seasonal_naive", severity, signal);
+      const reference = await fetchResult("seasonal_naive", preset, signal);
       if (request.signal.aborted) return;
-      if (!reference.outcome || reference.outcome.baseline_run_id !== run.run_id) {
+      if (reference.execution.dataset_sha256 !== run.dataset.sha256
+        || (reference.outcome ? reference.outcome.baseline_run_id !== run.run_id : !showReferenceFailure)) {
         throw new Error("The clean run has changed. Run the baseline again from Dataset before comparing.");
       }
-      const entries: ModelEntries<EvaluatedShock> = { seasonal_naive: { kind: "loaded", result: reference } };
+      const entries: ModelEntries<Result> = { seasonal_naive: { kind: "loaded", result: reference } };
       challengerIds.forEach((id) => { entries[id] = { kind: "running" }; });
-      setShockGroup({ baselineRunId: run.run_id, severity, entries });
+      setGroup({ baselineRunId: run.run_id, preset, entries });
       await Promise.all(challengerIds.map(async (id) => {
-        let entry: ModelEntries<EvaluatedShock>[ModelId];
+        let entry: ModelEntries<Result>[ModelId];
         try {
-          const result = await fetchShockModel(id, severity, signal);
+          const result = await fetchResult(id, preset, signal);
           if (result.execution.dataset_sha256 !== run.dataset.sha256) {
             throw new Error("The fixture changed. Run the baseline again from Dataset.");
           }
@@ -163,7 +175,7 @@ export default function App() {
           entry = { kind: "error", message: error instanceof Error ? error.message : "The stress test failed." };
         }
         if (!request.signal.aborted) {
-          setShockGroup((group) => group && { ...group, entries: { ...group.entries, [id]: entry } });
+          setGroup((group) => group && { ...group, entries: { ...group.entries, [id]: entry } });
         }
       }));
     } catch (error) {
@@ -200,9 +212,15 @@ export default function App() {
           <Dataset run={run} busy={busy || challengersBusy || shockBusy} error={error} onRun={() => void runBaseline()} />
         ) : view === "stress" ? (
           <StressTest baseline={run} result={shockResult} model={model} setModel={setModel}
-            entries={activeShock?.entries} completedSeverity={activeShock?.severity}
+            entries={activeShock?.entries} completedSeverity={activeShock?.preset}
             severity={severity} setSeverity={(value) => { setSeverity(value); setShockError(null); }} busy={shockBusy} error={shockError}
-            onRun={() => void runShock()} foldIndex={foldIndex} setFoldIndex={setFoldIndex} />
+            mode={stressMode} setMode={(value) => { setStressMode(value); setShockError(null); }}
+            outagePreset={outagePreset} setOutagePreset={(value) => { setOutagePreset(value); setShockError(null); }}
+            outageEntries={activeOutage?.entries} completedOutage={activeOutage?.preset}
+            onRun={() => stressMode === "outcome"
+              ? void runStress(severity, fetchShockModel, setShockGroup, false)
+              : void runStress(outagePreset, fetchOutageModel, setOutageGroup, true)}
+            foldIndex={foldIndex} setFoldIndex={setFoldIndex} />
         ) : run ? (
           <Backtest baseline={run} entries={cleanEntries} model={model} setModel={setModel}
             retry={(id) => void loadChallenger(id, run)} foldIndex={foldIndex} setFoldIndex={setFoldIndex} />

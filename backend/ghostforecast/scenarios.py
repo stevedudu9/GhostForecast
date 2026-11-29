@@ -1,7 +1,7 @@
 import hashlib
 import json
 import math
-from collections.abc import Sequence
+from collections.abc import Iterable, Sequence
 from dataclasses import asdict, dataclass
 from datetime import datetime
 from enum import IntEnum
@@ -77,12 +77,11 @@ def _simulate_point(point: ForecastPoint, config: OutcomeShockConfig) -> ShockPo
     return ShockPoint(point.lead_hour, point.target_at, point.actual_mw, point.forecast_mw, target, changed)
 
 
-def _compare(points: Sequence[ShockPoint]) -> MatchedComparison:
-    count = len(points)
-    clean_mae = math.fsum(abs(point.actual_mw - point.forecast_mw) for point in points) / count
-    stressed_mae = math.fsum(
-        abs(point.simulated_target_mw - point.forecast_mw) for point in points
-    ) / count
+def compare_errors(
+    clean_errors: Iterable[float], stressed_errors: Iterable[float], count: int, changed_target_count: int = 0,
+) -> MatchedComparison:
+    clean_mae = math.fsum(map(abs, clean_errors)) / count
+    stressed_mae = math.fsum(map(abs, stressed_errors)) / count
     change = stressed_mae - clean_mae
     return MatchedComparison(
         clean_mae_mw=clean_mae,
@@ -90,7 +89,15 @@ def _compare(points: Sequence[ShockPoint]) -> MatchedComparison:
         mae_change_mw=change,
         degradation_percent=100 * change / clean_mae if clean_mae > 0 else None,
         score_count=count,
-        changed_target_count=sum(point.target_changed for point in points),
+        changed_target_count=changed_target_count,
+    )
+
+
+def _compare(points: Sequence[ShockPoint]) -> MatchedComparison:
+    return compare_errors(
+        (point.actual_mw - point.forecast_mw for point in points),
+        (point.simulated_target_mw - point.forecast_mw for point in points),
+        len(points), sum(point.target_changed for point in points),
     )
 
 

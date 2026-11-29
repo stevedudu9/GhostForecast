@@ -95,9 +95,9 @@ Use a native fieldset for **What changes?** and discrete severity choices. Show 
 | Preset | Input control and resolved window | Explanation before running |
 | --- | --- | --- |
 | **Outcome shock** | Increase simulated demand by **0%, 10%, or 25%**. The first preset fixes forecast leads **7–12 hours** at each issue. | The forecast stays fixed. Scoring uses the simulated demand in those six hours. Original observations remain available for context. |
-| **Historical outage** | Mask the most recent **0, 6, or 24 available hours** at each issue. Show the selected fold's affected UTC bounds and last known value before the masked window where available. | The forecast is rebuilt with those inputs filled from the last available value before the outage. Scoring uses the original observed outcomes. |
+| **Historical outage** | Mask the most recent **0, 6, or 24 available hours** at each issue. The separate **Weekly reference (24 h)** option masks Seasonal Naive's weekly reference window. Show the selected fold's UTC bounds and the donor in **Available history**. | The forecast is rebuilt with those inputs filled from the last observed value before the outage. Chart the resulting forecast separately from the clean forecast. Scoring uses the original observed outcomes. |
 
-Keep presets fixed for the benchmark. Start with the two nonzero severities per mode. Use zero severity as a regression check and expose it as a control option. Only add editable windows if a later scoped experiment can bind valid pre-issue inputs or leads 1–24 to a new configuration. Always label outputs as simulations and use language such as “MAE increased under this preset.”
+Keep presets fixed for the benchmark. The extra weekly-reference outage is documented in the [frozen design](../.kiro/specs/historical-outage/design.md). Use zero severity as a regression check and expose it as a control option. Only add editable windows if a later scoped experiment can bind valid pre-issue inputs or leads 1–24 to a new configuration. Always label outputs as simulations and use language such as “MAE increased under this preset.”
 
 ## Forecast Survival Matrix
 
