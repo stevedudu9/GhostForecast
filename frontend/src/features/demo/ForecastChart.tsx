@@ -1,0 +1,142 @@
+import { useEffect, useRef, useState } from "react";
+import type { Fold } from "../../api/baseline";
+import type { ShockFold } from "../../api/outcomeShock";
+import { timeUtc } from "./format";
+
+const observedColor = "#E5ECF4";
+const forecastColor = "#79D4D1";
+const simulatedColor = "#E8B578";
+
+type Plotly = typeof import("plotly.js-basic-dist-min")["default"];
+
+export default function ForecastChart({ fold, unit }: { fold: Fold | ShockFold; unit: string }) {
+  const plotElement = useRef<HTMLDivElement>(null);
+  const plotlyRef = useRef<Plotly | null>(null);
+  const [status, setStatus] = useState<"loading" | "ready" | "error">("loading");
+  const [visible, setVisible] = useState([true, true, true]);
+  const [attempt, setAttempt] = useState(0);
+  const lastTarget = fold.points[fold.points.length - 1].target_at;
+  const hasShock = "comparison" in fold && fold.comparison.changed_target_count > 0;
+
+  useEffect(() => {
+    const element = plotElement.current;
+    if (!element) return;
+    let active = true;
+    let plotly: Plotly | undefined;
+    let removeViewportListener: (() => void) | undefined;
+
+    async function drawChart(node: HTMLDivElement) {
+      try {
+        const { default: library } = await import("plotly.js-basic-dist-min");
+        if (!active) return;
+        plotly = library;
+        const x = fold.points.map((point) => point.target_at);
+        const hover = (name: string) => `${name}: %{y:,.0f} ${unit}<extra></extra>`;
+        const common = { x, type: "scatter", mode: "lines+markers", connectgaps: false };
+        const viewport = window.matchMedia("(max-width: 767px)");
+        const compact = viewport.matches;
+        const issueLabel = `Issue ${timeUtc(fold.issue_at)} UTC`;
+
+        const traces: object[] = [
+          { ...common, name: "Observed demand", y: fold.points.map((point) => point.actual_mw),
+            line: { color: observedColor, width: 2.25 }, marker: { size: 4 }, hovertemplate: hover("Observed") },
+          { ...common, name: "Forecast", y: fold.points.map((point) => point.forecast_mw),
+            line: { color: forecastColor, dash: "dash", width: 2.25 }, marker: { size: 4, symbol: "square" }, hovertemplate: hover("Forecast") },
+        ];
+        const shapes: object[] = [{ type: "line", xref: "x", yref: "paper", x0: fold.issue_at, x1: fold.issue_at,
+          y0: 0, y1: 1, line: { color: "#AAB6C4", width: 1, dash: "dot" } }];
+
+        if ("comparison" in fold && hasShock) {
+          const changed = fold.points.filter((point) => point.target_changed);
+          traces.push({ ...common, name: "Simulated scoring target",
+            y: fold.points.map((point) => point.target_changed ? point.simulated_target_mw : null),
+            line: { color: simulatedColor, width: 2.25, dash: "dot" }, marker: { size: 6, symbol: "diamond" },
+            hovertemplate: `Simulated target: %{y:,.1f} ${unit}<extra></extra>` });
+          shapes.push({ type: "rect", xref: "x", yref: "paper", y0: 0, y1: 1, layer: "below",
+            x0: changed[0].target_at, x1: changed[changed.length - 1].target_at,
+            fillcolor: "rgba(232,181,120,0.10)", line: { width: 0 } });
+        }
+
+        await library.newPlot(node, traces, {
+          autosize: true,
+          paper_bgcolor: "#19212B",
+          plot_bgcolor: "#19212B",
+          font: { family: "Instrument Sans Variable, system-ui, sans-serif", color: "#F0F2F5", size: 13 },
+          margin: { l: compact ? 58 : 74, b: 53, t: 27, r: compact ? 10 : 22 },
+          showlegend: false,
+          hovermode: "x unified",
+          dragmode: compact ? false : "zoom",
+          xaxis: { type: "date", range: [fold.issue_at, lastTarget], tickformat: "%H:%M", nticks: compact ? 5 : 9,
+            hoverformat: "%d %b %Y %H:%M UTC", gridcolor: "#3B4653", linecolor: "#718399",
+            title: { text: "Hour ending (UTC)", standoff: 12 } },
+          yaxis: { title: { text: `Demand (${unit})`, standoff: 9 }, tickformat: ",d", gridcolor: "#3B4653",
+            linecolor: "#718399", zeroline: false, automargin: true },
+          shapes,
+          annotations: [{ xref: "x", yref: "paper", x: fold.issue_at, y: 1, yshift: 6,
+            text: compact ? "Issue" : issueLabel, showarrow: false, xanchor: "left", align: "left",
+            font: { color: "#AAB6C4", size: 12 } }],
+        }, { responsive: true, displayModeBar: false, scrollZoom: false });
+
+        if (!active) return;
+        plotlyRef.current = library;
+        const resizePlot = ({ matches }: MediaQueryListEvent) => {
+          void library.relayout(node, {
+            dragmode: matches ? false : "zoom",
+            "xaxis.nticks": matches ? 5 : 9,
+            "margin.l": matches ? 58 : 74,
+            "margin.r": matches ? 10 : 22,
+            "annotations[0].text": matches ? "Issue" : issueLabel,
+          });
+        };
+        viewport.addEventListener("change", resizePlot);
+        removeViewportListener = () => viewport.removeEventListener("change", resizePlot);
+        setStatus("ready");
+      } catch {
+        if (active) setStatus("error");
+      }
+    }
+
+    void drawChart(element);
+    return () => {
+      active = false;
+      plotlyRef.current = null;
+      removeViewportListener?.();
+      plotly?.purge(element);
+    };
+  }, [fold, hasShock, lastTarget, unit, attempt]);
+
+  function toggleTrace(index: number) {
+    if (!plotElement.current || !plotlyRef.current) return;
+    const next = !visible[index];
+    setVisible(visible.map((value, position) => position === index ? next : value));
+    void plotlyRef.current.restyle(plotElement.current, { visible: next ? true : "legendonly" }, [index]);
+  }
+
+  function resetChart() {
+    if (!plotElement.current || !plotlyRef.current) return;
+    void plotlyRef.current.relayout(plotElement.current, {
+      "xaxis.range": [fold.issue_at, lastTarget], "yaxis.autorange": true,
+    });
+  }
+
+  return (
+    <section className="panel forecast-panel" aria-labelledby="forecast-chart-title">
+      <header className="chart-heading">
+        <h2 id="forecast-chart-title">Observed demand and forecast</h2>
+        <div className="chart-actions" aria-label="Forecast chart controls">
+          <button type="button" className="legend-button" aria-pressed={visible[0]} disabled={status !== "ready"}
+            onClick={() => toggleTrace(0)}><span className="line-swatch observed-swatch" aria-hidden="true" />Observed demand</button>
+          <button type="button" className="legend-button" aria-pressed={visible[1]} disabled={status !== "ready"}
+            onClick={() => toggleTrace(1)}><span className="line-swatch forecast-swatch" aria-hidden="true" />Forecast</button>
+          {hasShock && <button type="button" className="legend-button" aria-pressed={visible[2]} disabled={status !== "ready"}
+            onClick={() => toggleTrace(2)}><span className="line-swatch simulated-swatch" aria-hidden="true" />Simulated scoring target</button>}
+          <button type="button" className="button reset-button" disabled={status !== "ready"} onClick={resetChart}>Reset view</button>
+        </div>
+      </header>
+      {status === "loading" && <p className="chart-status" role="status">Rendering forecast chart…</p>}
+      {status === "error" && <div className="chart-status"><p role="alert">The chart could not load. The exact values are available below.</p>
+        <button type="button" className="button" onClick={() => { setVisible([true, true, true]); setStatus("loading"); setAttempt(attempt + 1); }}>Retry chart</button></div>}
+      <div ref={plotElement} className="forecast-plot" aria-hidden="true" />
+    </section>
+  );
+}

@@ -6,7 +6,7 @@ GhostForecast is a forecast reliability platform for a solo AWS Kiroween 2026 Fr
 
 ## Project status
 
-Codex prepared the local development scaffold and pinned EIA demo fixture. Kiro is the primary implementation agent. The starter page checks the API connection. The first feature is **one electricity series → Seasonal Naive → rolling-origin evaluation → MAE → FastAPI → browser**.
+The first feature runs **one electricity series → Seasonal Naive → rolling-origin evaluation → MAE → FastAPI → browser**. Open Dataset and choose **Run baseline**. Backtest opens with the pooled result and the latest daily fold. Then open **Stress test** to compare the matched clean evaluation with a simulated outcome shock. The [baseline spec](.kiro/specs/baseline-forecasting/requirements.md) and [outcome shock spec](.kiro/specs/outcome-shock/design.md) record the contracts.
 
 ## Local setup
 
@@ -25,7 +25,9 @@ Run the backend and frontend in separate terminals, both from the repository roo
 npm.cmd run dev --prefix frontend
 ```
 
-Open [the local app](http://127.0.0.1:5173). **API connected** confirms the browser fetched `GET /api/health` through Vite. To change the API address, copy `frontend/.env.example` to `frontend/.env.local` and update `GHOSTFORECAST_API_TARGET`. The default setup binds both servers to loopback.
+Open [the local app](http://127.0.0.1:5173). **Run baseline** requests `GET /api/v1/demo/baseline` through Vite. `GET /api/health` checks backend liveness independently of the data. To change the API address, copy `frontend/.env.example` to `frontend/.env.local` and update `GHOSTFORECAST_API_TARGET`. The default setup binds both servers to loopback.
+
+**Run stress test** requests `GET /api/v1/demo/outcome-shock?severity_percent=10` with the selected preset. Version 1 freezes the choices at 0%, +10%, and +25% on leads 7–12. Observations and forecasts stay fixed. The API returns separate simulated scoring targets and paired clean and stressed MAE.
 
 Run the checks from the repository root.
 
