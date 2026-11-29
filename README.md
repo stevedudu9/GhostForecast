@@ -1,0 +1,67 @@
+# GhostForecast
+
+**Break your forecasts before reality does.**
+
+GhostForecast is a forecast reliability platform for a solo AWS Kiroween 2026 Frankenstein entry. It pairs chronological backtesting with controlled stress scenarios so a forecaster can see where a model's accuracy and uncertainty estimates deteriorate.
+
+## Project status
+
+Codex prepared the local development scaffold and pinned EIA demo fixture. Kiro is the primary implementation agent. The starter page checks the API connection. The first feature is **one electricity series → Seasonal Naive → rolling-origin evaluation → MAE → FastAPI → browser**.
+
+## Local setup
+
+From the `GhostForecast` root in PowerShell, install the project-local dependencies.
+
+```powershell
+python -m venv .venv
+.\.venv\Scripts\python.exe -m pip install -c backend/requirements-win-py312.txt -e './backend[dev]'
+npm.cmd ci --prefix frontend
+```
+
+Run the backend and frontend in separate terminals, both from the repository root.
+
+```powershell
+.\.venv\Scripts\python.exe -m uvicorn ghostforecast.api:app --host 127.0.0.1 --port 8000 --reload
+npm.cmd run dev --prefix frontend
+```
+
+Open [the local app](http://127.0.0.1:5173). **API connected** confirms the browser fetched `GET /api/health` through Vite. To change the API address, copy `frontend/.env.example` to `frontend/.env.local` and update `GHOSTFORECAST_API_TARGET`. The default setup binds both servers to loopback.
+
+Run the checks from the repository root.
+
+```powershell
+.\.venv\Scripts\python.exe -m pip check
+.\.venv\Scripts\python.exe -m pytest backend
+npm.cmd run build --prefix frontend
+```
+
+The [handoff](docs/HANDOFF.md) records the verified versions and remaining work. Install `./backend[dev,forecast]` with the same constraints when verifying or implementing the optional forecasting stack.
+
+## Electricity demo data
+
+The local fixture is 4,033 continuous hour-ending UTC observations of ISO New England demand in MW. The preparer checks the source and fixture SHA-256 values in the [provenance manifest](data/demo/electricity_isne_hourly_v1.json). The raw and prepared CSVs are ignored by Git. From a fresh checkout, recreate the fixture and verify it with these commands.
+
+```powershell
+New-Item -ItemType Directory -Path data/raw -Force
+curl.exe --fail --location 'https://www.eia.gov/electricity/gridmonitor/sixMonthFiles/EIA930_BALANCE_2024_Jul_Dec.csv' --output data/raw/EIA930_BALANCE_2024_Jul_Dec.csv
+python scripts/prepare_electricity.py
+python scripts/prepare_electricity.py --check
+```
+
+Source attribution is U.S. Energy Information Administration, Hourly Electric Grid Monitor, Form EIA-930 July–December 2024 Balance CSV, retrieved 29 November 2026. If EIA revises the download, the preparer will reject its hash. Verify provenance before changing the pinned revision. The experiment models a one-hour release lag and uses a retrospective snapshot that can include later revisions. [EIA source documentation](https://www.eia.gov/electricity/930-content/about.html)
+
+## Project documents
+
+| File | What it covers |
+| --- | --- |
+| [AGENTS.md](AGENTS.md) | Implementation rules and handoff |
+| [PRD](docs/PRD.md) | User workflow, release scope, and acceptance criteria |
+| [Architecture](docs/ARCHITECTURE.md) | Repository layout, data contract, API, and component boundaries |
+| [Statistical methods](docs/STATISTICAL_METHODS.md) | Backtest, stress protocols, intervals, and comparison rules |
+| [Roadmap](docs/ROADMAP.md) | Implementation order, demo priorities, and open decisions |
+| [UI and UX](docs/UI_UX.md) | Screen plans, visual system, and statistical review |
+| [Kiro handoff](docs/HANDOFF.md) | Verification and first implementation tasks |
+
+## Hackathon handoff
+
+The published deadline is **4 December 2026, 2:00 p.m. PST** (**5 December, 6:00 a.m. MYT**). The submission calls for a working app, a public open-source GitHub repo with genuine `.kiro/` evidence, a public YouTube demo under three minutes, and a description of how Kiro was used. The owner controls publication, licensing, and any spending decisions. [Kiroween 2026 official rules](https://kiroween.devpost.com/rules)

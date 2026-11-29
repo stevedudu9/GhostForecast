@@ -1,0 +1,45 @@
+# Local settings and credentials
+.env
+.env.*
+!.env.example
+!.env.*.example
+*.pem
+*.key
+*.p12
+*.pfx
+secrets/
+
+# Python
+.venv/
+venv/
+__pycache__/
+*.py[cod]
+*.egg-info/
+.pytest_cache/
+.hypothesis/
+.mypy_cache/
+.ruff_cache/
+.coverage
+.coverage.*
+htmlcov/
+
+# Node and Vite
+node_modules/
+dist/
+.vite/
+*.tsbuildinfo
+coverage/
+
+# Local datasets and generated evaluation artifacts
+/data/raw/
+/data/demo/*.csv
+/data/demo/*.parquet
+/data/demo/*.tmp
+/artifacts/
+*.log
+
+# Editor and OS files
+.vscode/
+.idea/
+.DS_Store
+Thumbs.db

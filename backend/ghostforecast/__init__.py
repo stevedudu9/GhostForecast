@@ -1,0 +1,1 @@
+"""GhostForecast backend package."""

@@ -1,0 +1,36 @@
+{
+  "dataset_id": "electricity_isne_hourly_v1",
+  "preparation_version": 1,
+  "source": {
+    "attribution": "U.S. Energy Information Administration (EIA), Hourly Electric Grid Monitor, Form EIA-930, July–December 2024 Balance CSV, retrieved 2026-11-29.",
+    "url": "https://www.eia.gov/electricity/gridmonitor/sixMonthFiles/EIA930_BALANCE_2024_Jul_Dec.csv",
+    "documentation_url": "https://www.eia.gov/electricity/930-content/about.html",
+    "reuse_url": "https://www.eia.gov/about/copyrights_reuse.php",
+    "retrieved_at": "2026-11-29",
+    "path": "data/raw/EIA930_BALANCE_2024_Jul_Dec.csv",
+    "sha256": "a602a8e577cfdd2fa3083413eaa4dd8ba7f0d2b26a2986f8f6d22917465ea49f",
+    "balancing_authority": "ISNE",
+    "columns": {
+      "series": "Balancing Authority",
+      "timestamp_utc": "UTC Time at End of Hour",
+      "demand_mw": "Demand (MW)"
+    }
+  },
+  "fixture": {
+    "path": "data/demo/electricity_isne_hourly_v1.csv",
+    "sha256": "5503f29ee5a375ede518c65bd7f73fe857354d02362b0a3bb0c3129b2b0afd06",
+    "unit": "MW",
+    "first_hour_ending_utc": "2024-07-08T00:00:00Z",
+    "last_hour_ending_utc": "2024-12-23T00:00:00Z",
+    "frequency_hours": 1,
+    "row_count": 4033,
+    "missing_hours": 0,
+    "missing_demand_rows": 0,
+    "duplicate_hours": 0,
+    "imputation_applied": false
+  },
+  "availability": {
+    "assumed_publication_lag_hours": 1,
+    "point_in_time_vintages_verified": false
+  }
+}
