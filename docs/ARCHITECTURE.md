@@ -2,7 +2,9 @@
 
 ## Deployment shape
 
-Run a React/TypeScript browser app and one FastAPI process. Vite proxies `/api` to `http://127.0.0.1:8000` during development. The browser talks to a relative API path, so a later hosted demo can use the same application contract. The scaffold exposes `GET /api/health` and uses Tailwind for the status page. The planned forecast view uses Plotly. Python will own preparation, splits, predictions, scores, and run metadata. The planned baseline API reads a local fixture and computes the fixed evaluation in process.
+The React/TypeScript app uses relative API paths. In development, Vite proxies `/api` to the local FastAPI process at `http://127.0.0.1:8000`. Python owns data preparation, rolling splits, forecast generation, scoring and run metadata. The frontend uses Tailwind CSS and Plotly.
+
+The production image uses the same browser and API contract. The preparation command reads validated artifacts and produces the release archive, including the original benchmark and calibration records. The production ASGI process verifies the archive's members on startup, serves the compiled site on the same origin, and has no model-fitting package installed. [Production operation and settings](DEPLOYMENT.md)
 
 ```text
 EIA download → local prepare/validate command → hourly CSV + provenance

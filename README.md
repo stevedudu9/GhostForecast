@@ -56,6 +56,10 @@ npm.cmd run build --prefix frontend
 
 The [handoff](docs/HANDOFF.md) records the verified versions and remaining work. Install `./backend[dev,forecast]` with the same constraints when verifying or implementing the optional forecasting stack.
 
+## Production demo
+
+The [deployment guide](docs/DEPLOYMENT.md) covers the verified release archive, clean Docker build, local startup, hosted settings and low-cost hosting options. The production container serves the compiled frontend and saved API responses without fitting models. Refresh the release archive when the verified benchmark artifacts change.
+
 ## Electricity demo data
 
 The local fixture is 4,033 continuous hour-ending UTC observations of ISO New England demand in MW. The preparer checks the source and fixture SHA-256 values in the [provenance manifest](data/demo/electricity_isne_hourly_v1.json). The raw and prepared CSVs are ignored by Git. From a fresh checkout, recreate the fixture and verify it with these commands.

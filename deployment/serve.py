@@ -1,0 +1,173 @@
+"""Serve the verified public demo with one production ASGI process."""
+
+import logging
+import os
+from contextlib import asynccontextmanager
+from dataclasses import dataclass
+from pathlib import Path
+
+import uvicorn
+from starlette.applications import Starlette
+from starlette.middleware import Middleware
+from starlette.middleware.base import BaseHTTPMiddleware
+from starlette.middleware.gzip import GZipMiddleware
+from starlette.middleware.trustedhost import TrustedHostMiddleware
+from starlette.requests import Request
+from starlette.responses import FileResponse, JSONResponse
+from starlette.routing import Mount, Route
+from starlette.staticfiles import StaticFiles
+
+from .bundle import BundleError, response_name, routes, verify_directory
+
+LOGGER = logging.getLogger("uvicorn.error")
+API_ROUTES = routes()
+SECURITY_HEADERS = {
+    "X-Content-Type-Options": "nosniff",
+    "X-Frame-Options": "DENY",
+    "Referrer-Policy": "no-referrer",
+    "Permissions-Policy": "camera=(), microphone=(), geolocation=()",
+    "Content-Security-Policy": (
+        "default-src 'self'; script-src 'self'; style-src 'self' 'unsafe-inline'; "
+        "img-src 'self' data: blob:; font-src 'self'; connect-src 'self'; worker-src 'self' blob:; "
+        "object-src 'none'; base-uri 'none'; frame-ancestors 'none'; form-action 'none'"
+    ),
+}
+METHODS = ["GET", "HEAD"]
+
+
+@dataclass(frozen=True)
+class Settings:
+    bundle: Path
+    static: Path
+    allowed_hosts: tuple[str, ...] = ("localhost", "127.0.0.1")
+    hsts: bool = False
+
+
+def error(status: int, code: str, message: str) -> JSONResponse:
+    return JSONResponse({"detail": {"code": code, "message": message}}, status_code=status)
+
+
+def create_app(settings: Settings) -> Starlette:
+    if not settings.allowed_hosts or any("*" in host or "/" in host or ":" in host for host in settings.allowed_hosts):
+        raise ValueError("Set GHOSTFORECAST_ALLOWED_HOSTS to an explicit comma-separated list of hostnames without ports.")
+
+    @asynccontextmanager
+    async def lifespan(app):
+        manifest = verify_directory(settings.bundle)
+        if not (settings.static / "index.html").is_file():
+            raise BundleError("The compiled frontend index is missing.")
+        LOGGER.info("Verified demo fixture %s and %s benchmark records", manifest["dataset_sha256"], len(manifest["records"]))
+        yield
+
+    async def health(request: Request):
+        return JSONResponse({"status": "ok"})
+
+    async def demo(request: Request):
+        path = request.url.path
+        if path not in API_ROUTES:
+            return error(404, "ROUTE_NOT_FOUND", "This demo route does not exist.")
+        constraint = API_ROUTES[path]
+        pairs = request.query_params.multi_items()
+        query = ""
+        if constraint is not None:
+            name, values = constraint
+            if len(pairs) != 1 or pairs[0][0] != name or pairs[0][1] not in values:
+                return error(422, "INVALID_PRESET", "Choose one of the frozen benchmark presets.")
+            query = f"{name}={pairs[0][1]}"
+        elif pairs:
+            return error(422, "UNEXPECTED_QUERY", "This demo route takes no query parameters.")
+
+        payload = settings.bundle / response_name(path, query)
+        if not payload.is_file():
+            LOGGER.error("A verified demo response is missing at runtime")
+            return error(503, "DEMO_UNAVAILABLE", "This saved demo result is unavailable.")
+        return FileResponse(payload, media_type="application/json")
+
+    async def unavailable(request: Request, exc: Exception):
+        LOGGER.error("Unexpected production request failure", exc_info=exc)
+        response = error(500, "DEMO_ERROR", "The demo could not serve this request.")
+        response.headers.update(SECURITY_HEADERS)
+        response.headers["Cache-Control"] = "no-store"
+        return response
+
+    app = Starlette(
+        routes=[
+            Route("/api/health", health, methods=METHODS),
+            Route("/api", demo, methods=METHODS),
+            Route("/api/{remaining:path}", demo, methods=METHODS),
+            Mount("/", app=StaticFiles(directory=settings.static, html=True, check_dir=False, follow_symlink=False)),
+        ],
+        middleware=[
+            Middleware(TrustedHostMiddleware, allowed_hosts=settings.allowed_hosts, www_redirect=False),
+            Middleware(GZipMiddleware, minimum_size=1024, compresslevel=3),
+        ],
+        lifespan=lifespan,
+        exception_handlers={Exception: unavailable},
+    )
+
+    async def request_policy(request, call_next):
+        raw_path = request.scope.get("raw_path", b"")
+        query = request.scope["query_string"]
+        body_size = request.headers.get("content-length", "0")
+        if request.method not in METHODS:
+            response = error(405, "METHOD_NOT_ALLOWED", "The demo accepts GET and HEAD.")
+            response.headers["Allow"] = ", ".join(METHODS)
+        elif len(raw_path) + len(query) > 512:
+            response = error(414, "REQUEST_TARGET_TOO_LONG", "The demo request URL is too long.")
+        elif request.headers.get("transfer-encoding") or body_size != "0":
+            response = error(413, "REQUEST_BODY_NOT_ALLOWED", "The demo accepts requests without a body.")
+        else:
+            response = await call_next(request)
+
+        response.headers.update(SECURITY_HEADERS)
+        if settings.hsts:
+            response.headers["Strict-Transport-Security"] = "max-age=31536000"
+        if response.status_code in (200, 206, 304) and request.url.path.startswith("/assets/"):
+            response.headers["Cache-Control"] = "public, max-age=31536000, immutable"
+        else:
+            response.headers["Cache-Control"] = "no-store"
+        return response
+
+    app.add_middleware(BaseHTTPMiddleware, dispatch=request_policy)
+    return app
+
+
+def bounded_int(name: str, default: int, minimum: int, maximum: int) -> int:
+    try:
+        result = int(os.environ.get(name, default))
+    except ValueError as exc:
+        raise SystemExit(f"{name} must be an integer between {minimum} and {maximum}.") from exc
+    if not minimum <= result <= maximum:
+        raise SystemExit(f"{name} must be between {minimum} and {maximum}.")
+    return result
+
+
+def main() -> None:
+    settings = Settings(
+        bundle=Path(os.environ.get("GHOSTFORECAST_BUNDLE_DIR", "/app/bundle")),
+        static=Path(os.environ.get("GHOSTFORECAST_STATIC_DIR", "/app/static")),
+        allowed_hosts=tuple(
+            name.strip() for name in os.environ.get("GHOSTFORECAST_ALLOWED_HOSTS", "localhost,127.0.0.1").split(",")
+            if name.strip()
+        ),
+        hsts=os.environ.get("GHOSTFORECAST_HSTS") == "1",
+    )
+    uvicorn.run(
+        create_app(settings),
+        host=os.environ.get("GHOSTFORECAST_BIND_HOST", "0.0.0.0"),
+        port=bounded_int("PORT", 8080, 1, 65535),
+        limit_concurrency=bounded_int("GHOSTFORECAST_CONCURRENCY", 32, 4, 256),
+        timeout_keep_alive=5,
+        timeout_graceful_shutdown=10,
+        backlog=128,
+        h11_max_incomplete_event_size=16 * 1024,
+        proxy_headers=False,
+        server_header=False,
+        access_log=False,
+        http="h11",
+        ws="none",
+    )
+
+
+if __name__ == "__main__":
+    main()
