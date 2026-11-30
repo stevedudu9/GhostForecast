@@ -68,6 +68,8 @@ The [Render Free walkthrough](docs/DEPLOYMENT.md#deploy-on-render-free) uses the
 
 The [local custom analysis guide](docs/CUSTOM_ANALYSIS.md) describes the opt-in CSV workflow, supported hourly format, chronological calibration and evaluation, and the separate constrained Docker service.
 
+Use the [combined production profile](docs/DEPLOYMENT.md#combined-production-image) to serve the electricity demo, Investigator and live analysis together. The default Docker target remains the demo-only rollback.
+
 ## Electricity demo data
 
 The local fixture is 4,033 continuous hour-ending UTC observations of ISO New England demand in MW. The preparer checks the source and fixture SHA-256 values in the [provenance manifest](data/demo/electricity_isne_hourly_v1.json). The raw and prepared CSVs are ignored by Git. From a fresh checkout, recreate the fixture and verify it with these commands.

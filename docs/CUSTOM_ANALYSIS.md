@@ -1,6 +1,6 @@
 # Local custom analysis
 
-Custom analysis accepts one UTF-8 CSV and runs Seasonal Naive and LightGBM. It is an opt-in local workflow. The Render service continues to use the verified electricity artifact and its own read-only server.
+Custom analysis accepts one UTF-8 CSV and runs Seasonal Naive and LightGBM. This guide covers local development and the custom statistical protocol. The [combined production profile](DEPLOYMENT.md#combined-production-image) serves the same workflow and the verified demo from one Docker service. The public Render service uses the demo-only profile.
 
 ## Start a local session
 
@@ -45,7 +45,7 @@ Interpret a percentage outcome shock only where a proportional change is meaning
 
 ## Resource and privacy boundary
 
-The custom API binds to loopback through a separate local Docker service. Vite adds its proxy only in development when explicitly enabled. The public image includes neither the upload client nor the custom API or fitting dependencies. The live API accepts at most 384 KiB of CSV, 768 KiB in the JSON envelope, 4,096 observations and 32 columns. Its request reader has a five-second limit. The server limits concurrent connections, admits one analysis at a time and uses a child process with a 45-second wall-clock deadline enforced independently of the model call. Cancellation terminates the child. At most four completed job slots are held in memory and the same process serves job status and expiry. No CSV files, database, external model calls, or artifact writes are needed.
+The development custom API binds to loopback through a separate Docker service. Vite adds its proxy only when explicitly enabled. Both custom-service profiles accept at most 384 KiB of CSV, 768 KiB in the JSON envelope, 4,096 observations and 32 columns. The request reader has a five-second limit. One analysis runs at a time in a child process with a 45-second wall-clock deadline enforced independently of the model call. Cancellation terminates the child. At most four temporary job slots are held in memory and the same process serves job status and expiry. No CSV files, database, external model calls, or artifact writes are needed.
 
 Compose limits the service to one CPU, 512 MiB RAM with no additional swap, and 32 process IDs, with a read-only root and non-root user. Use that launch path for enforced memory and CPU limits. The two-workload check measures these limits locally on Linux Docker and cannot establish Render Free capacity or availability. The hosted demo Blueprint can continue to run independently.
 

@@ -4,7 +4,7 @@
 
 The React/TypeScript app uses relative API paths. In development, Vite proxies `/api` to the local FastAPI process at `http://127.0.0.1:8000`. Python owns data preparation, rolling splits, forecast generation, scoring and run metadata. The frontend uses Tailwind CSS and Plotly.
 
-The production image uses the same browser and API contract. The preparation command reads validated artifacts and produces the release archive, including the original benchmark and calibration records. The production ASGI process verifies the archive's members on startup, serves the compiled site on the same origin, and has no model-fitting package installed. [Production operation and settings](DEPLOYMENT.md)
+Both production profiles serve the same verified electricity archive on the frontend's origin. The default demo-only target omits fitting packages. The explicit live target mounts the custom API and starts an isolated child process only for a submitted job. [Production operation and settings](DEPLOYMENT.md)
 
 ```text
 EIA download → local prepare/validate command → hourly CSV + provenance
@@ -51,7 +51,7 @@ Add `scenarios.py`, `calibration.py`, and `investigator.py` when their functions
 
 `GET /api/v1/demo/investigator` runs a read-only statistical audit of those same results. FastAPI reads the local caches. The production server reads the verified bundled responses. Both call the same standard-library evidence engine, which validates optional provider selections and keeps computed claims outside the fitting and scoring paths. [Investigator contracts](INVESTIGATOR.md)
 
-The optional local CSV service has its own FastAPI entry point and loopback port. It admits a single isolated worker and serves progress and results through an in-memory job capability. It reuses the shared statistical and Investigator logic with a separate hourly protocol. The hosted image keeps serving saved evidence. [Custom analysis](CUSTOM_ANALYSIS.md)
+The development CSV service has its own FastAPI entry point and loopback port. The combined production entry point mounts that service with an exact-origin policy on the main server. Both admit a single isolated worker and serve progress and results through an in-memory job capability. The separate hourly protocol reuses the shared statistical and Investigator logic. [Custom analysis](CUSTOM_ANALYSIS.md)
 
 ## Electricity fixture
 

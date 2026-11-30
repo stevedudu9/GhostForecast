@@ -168,7 +168,7 @@ export default function CustomAnalysis() {
   const running = busy || token !== null;
   return <>
     <header className="screen-heading"><h1 tabIndex={-1} ref={pageHeading}>Custom analysis</h1>
-      <p>Run a live backtest and stress audit on one local hourly series.</p>
+      <p>Run a live backtest and stress audit on one uploaded hourly series.</p>
     </header>
     <p className="custom-back"><a href="#dataset">Return to electricity demo</a></p>
     <form className="panel custom-panel custom-form" aria-label="Configure custom analysis" onSubmit={(event) => { event.preventDefault(); void run(); }}>
@@ -176,6 +176,7 @@ export default function CustomAnalysis() {
         <label htmlFor="custom-file">Hourly CSV</label>
         <input id="custom-file" type="file" accept=".csv,text/csv" ref={fileInput} disabled={running} onChange={(event) => void openFile(event)} aria-describedby="custom-file-hint" />
         <p id="custom-file-hint" className="secondary">UTF-8 CSV, up to 384 KiB and 4,096 rows. Use continuous hourly timestamps with an explicit UTC offset or Z.</p>
+        <p className="secondary">The service processes uploads in memory. Keep this tab open to receive your results.</p>
       </div>
       {columns.length > 0 && <>
         {([ ["timestamp_column", "Timestamp column"], ["target_column", "Numerical target column"] ] as const).map(([key, label]) => (
@@ -201,7 +202,7 @@ export default function CustomAnalysis() {
       </div>
     </form>
     {(running || uploading) && <div className="panel custom-panel custom-state">
-      <p role="status">{uploading ? "Reading CSV columns…" : stopping ? "Stopping worker…" : job && "stage" in job ? `${job.stage}…` : "Starting local worker…"}</p>
+      <p role="status">{uploading ? "Reading CSV columns…" : stopping ? "Stopping worker…" : job && "stage" in job ? `${job.stage}…` : "Starting analysis worker…"}</p>
       {job?.status === "running" && job.total > 0 && <progress aria-label="Forecast fits completed" value={job.completed} max={job.total} />}
     </div>}
     {error && <div className="panel custom-panel error-panel custom-state"><p role="alert">{error}</p>

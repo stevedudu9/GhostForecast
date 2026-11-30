@@ -1,7 +1,8 @@
-"""Loopback-only API for ephemeral custom jobs, separate from the hosted demo."""
+"""Bounded API for ephemeral, session-isolated custom analysis jobs."""
 
 import asyncio
 import json
+import logging
 import re
 from contextlib import asynccontextmanager, suppress
 
@@ -17,6 +18,8 @@ from .custom_jobs import JOB_TIMEOUT, RESULT_TTL, CapacityError, CustomJobs
 PREFIX = "/api/v1/custom"
 ORIGINS = {"http://localhost:5173", "http://127.0.0.1:5173", "http://localhost:8001", "http://127.0.0.1:8001"}
 TOKEN = re.compile(r"Bearer ([A-Za-z0-9_-]{43})\Z")
+LOGGER = logging.getLogger("uvicorn.error")
+UPLOAD_SLOTS = 2
 
 
 def _unique_object(items: list[tuple]) -> dict:
@@ -59,10 +62,16 @@ def _token(request: Request) -> str:
     return match.group(1)
 
 
-def create_app(jobs: CustomJobs | None = None) -> FastAPI:
+def create_app(
+    jobs: CustomJobs | None = None, *, prefix: str = PREFIX, allowed_hosts: tuple[str, ...] = ("localhost", "127.0.0.1"),
+    allowed_origins: set[str] | None = None, require_mutation_origin: bool = False,
+) -> FastAPI:
+    origins = frozenset(ORIGINS if allowed_origins is None else allowed_origins)
+
     @asynccontextmanager
     async def lifespan(app: FastAPI):
         app.state.jobs = jobs if jobs is not None else CustomJobs()
+        app.state.upload_slots = asyncio.Semaphore(UPLOAD_SLOTS)
 
         async def expire_results() -> None:
             while True:
@@ -78,25 +87,44 @@ def create_app(jobs: CustomJobs | None = None) -> FastAPI:
                 await cleanup
             await asyncio.to_thread(app.state.jobs.close)
 
-    app = FastAPI(title="GhostForecast local custom analysis", lifespan=lifespan, docs_url=None, redoc_url=None, openapi_url=None)
-    app.add_middleware(TrustedHostMiddleware, allowed_hosts=["localhost", "127.0.0.1"], www_redirect=False)
+    app = FastAPI(title="GhostForecast custom analysis", lifespan=lifespan, docs_url=None, redoc_url=None,
+                  openapi_url=None, redirect_slashes=False)
+    app.add_middleware(TrustedHostMiddleware, allowed_hosts=allowed_hosts, www_redirect=False)
 
     @app.middleware("http")
-    async def local_requests(request: Request, call_next):
+    async def private_requests(request: Request, call_next):
         origin = request.headers.get("origin")
-        if (origin is not None and origin not in ORIGINS) or request.headers.get("sec-fetch-site") == "cross-site":
-            response = JSONResponse({"detail": "Use the local GhostForecast workspace."}, status_code=403)
+        mutation = request.method in ("POST", "DELETE")
+        if (request.headers.get("sec-fetch-site") == "cross-site" or (origin is not None and origin not in origins)
+                or (require_mutation_origin and mutation and origin not in origins)):
+            response = JSONResponse({"detail": "Use the same-origin GhostForecast workspace."}, status_code=403)
+        elif request.scope["query_string"]:
+            response = JSONResponse({"detail": "Custom requests do not accept query parameters."}, status_code=422)
         else:
-            response = await call_next(request)
+            try:
+                if request.method == "POST":
+                    slots = request.app.state.upload_slots
+                    if slots.locked():
+                        response = JSONResponse({"detail": "The upload limit is busy. Retry in a moment."}, status_code=429,
+                                                headers={"Retry-After": "2"})
+                    else:
+                        async with slots:
+                            response = await call_next(request)
+                else:
+                    response = await call_next(request)
+            except Exception:
+                # Exception details can include uploaded values. Keep this boundary body- and token-free.
+                LOGGER.error("Custom analysis request failed unexpectedly.")
+                response = JSONResponse({"detail": "The analysis service could not complete this request."}, status_code=500)
         response.headers.update({"Cache-Control": "no-store", "X-Content-Type-Options": "nosniff", "Referrer-Policy": "no-referrer"})
         return response
 
-    @app.get(f"{PREFIX}/capabilities")
+    @app.get(f"{prefix}/capabilities")
     async def capabilities() -> dict:
         return {"csv_bytes": MAX_CSV_BYTES, "max_rows": MAX_ROWS, "frequency": "hourly UTC",
                 "timeout_seconds": JOB_TIMEOUT, "result_ttl_seconds": RESULT_TTL, "settings": CONFIG_LIMITS}
 
-    @app.post(f"{PREFIX}/columns")
+    @app.post(f"{prefix}/columns")
     async def columns(request: Request) -> dict:
         payload = await _body(request, {"csv"})
         try:
@@ -105,7 +133,7 @@ def create_app(jobs: CustomJobs | None = None) -> FastAPI:
             raise HTTPException(422, str(error)) from error
         return {"columns": headers}
 
-    @app.post(f"{PREFIX}/job", status_code=202)
+    @app.post(f"{prefix}/job", status_code=202)
     async def start(request: Request) -> dict:
         payload = await _body(request, {"csv", "config"})
         try:
@@ -117,17 +145,17 @@ def create_app(jobs: CustomJobs | None = None) -> FastAPI:
         except CapacityError as error:
             raise HTTPException(429, str(error), headers={"Retry-After": "2"}) from error
         except OSError as error:
-            raise HTTPException(503, "The local analysis worker could not start.") from error
+            raise HTTPException(503, "The analysis worker could not start.") from error
         return {"token": token}
 
-    @app.get(f"{PREFIX}/job")
+    @app.get(f"{prefix}/job")
     def status(request: Request) -> dict:
         job = request.app.state.jobs.get(_token(request))
         if job is None:
             raise HTTPException(404, "This job is unavailable or has expired.")
         return job
 
-    @app.delete(f"{PREFIX}/job")
+    @app.delete(f"{prefix}/job")
     def discard(request: Request) -> dict:
         job = request.app.state.jobs.discard(_token(request))
         if job is None:

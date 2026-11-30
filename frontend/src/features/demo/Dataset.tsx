@@ -30,7 +30,7 @@ export default function Dataset({ run, busy, error, onRun, customEnabled }: {
           <div><dt>Data vintage</dt><dd>{run ? dateUtc(run.dataset.retrieved_at) : "Verified when the run loads"}</dd></div>
         </dl>
         <p className="run-note">Retrospective snapshot with an assumed one-hour publication lag. EIA may have revised values after their original publication.</p>
-        {precomputedDemo && <p className="run-note"><strong>Precomputed demo.</strong> Run baseline opens saved results for this fixed dataset. Live custom-dataset analysis is a future feature.</p>}
+        {precomputedDemo && <p className="run-note"><strong>Precomputed demo.</strong> Run baseline opens saved results for this fixed dataset.</p>}
         {run && <p className="checksum"><span>Fixture SHA-256</span> <code>{run.dataset.sha256}</code></p>}
         {error && (
           <div className="error-panel" role="alert">
@@ -48,7 +48,7 @@ export default function Dataset({ run, busy, error, onRun, customEnabled }: {
       </section>
       {customEnabled && <section className="panel dataset-panel custom-entry" aria-labelledby="custom-entry-heading">
         <h2 id="custom-entry-heading">Use your own hourly data</h2>
-        <p className="secondary">Run Seasonal Naive and LightGBM on a local CSV.</p>
+        <p className="secondary">Run Seasonal Naive and LightGBM on an hourly CSV.</p>
         <a className="button" href="#custom">Open custom analysis</a>
       </section>}
     </>

@@ -3,7 +3,7 @@
 import logging
 import os
 import re
-from contextlib import asynccontextmanager
+from contextlib import AsyncExitStack, asynccontextmanager
 from dataclasses import dataclass
 from pathlib import Path
 
@@ -36,6 +36,12 @@ SECURITY_HEADERS = {
     ),
 }
 METHODS = ["GET", "HEAD"]
+CUSTOM_PREFIX = "/api/v1/custom"
+CUSTOM_ROUTES = {
+    f"{CUSTOM_PREFIX}/capabilities": ["GET"],
+    f"{CUSTOM_PREFIX}/columns": ["POST"],
+    f"{CUSTOM_PREFIX}/job": ["GET", "POST", "DELETE"],
+}
 
 
 @dataclass(frozen=True)
@@ -50,7 +56,9 @@ def error(status: int, code: str, message: str) -> JSONResponse:
     return JSONResponse({"detail": {"code": code, "message": message}}, status_code=status)
 
 
-def create_app(settings: Settings, *, investigator_provider: ExplanationProvider | None = None) -> Starlette:
+def create_app(
+    settings: Settings, *, investigator_provider: ExplanationProvider | None = None, custom_app: Starlette | None = None,
+) -> Starlette:
     if not settings.allowed_hosts or any("*" in host or "/" in host or ":" in host for host in settings.allowed_hosts):
         raise ValueError("Set GHOSTFORECAST_ALLOWED_HOSTS to an explicit comma-separated list of hostnames without ports.")
 
@@ -61,7 +69,10 @@ def create_app(settings: Settings, *, investigator_provider: ExplanationProvider
             raise BundleError("The compiled frontend index is missing.")
         LOGGER.info("Verified demo fixture %s and %s benchmark records", manifest["dataset_sha256"], len(manifest["records"]))
         app.state.investigator_matrix = read_saved("/api/v1/demo/survival")
-        yield
+        async with AsyncExitStack() as stack:
+            if custom_app is not None:
+                await stack.enter_async_context(custom_app.router.lifespan_context(custom_app))
+            yield
 
     def read_saved(path: str) -> dict:
         return parse_object((settings.bundle / response_name(path)).read_bytes(), path)
@@ -115,6 +126,7 @@ def create_app(settings: Settings, *, investigator_provider: ExplanationProvider
         routes=[
             Route("/api/health", health, methods=METHODS),
             Route(PATH, investigator, methods=METHODS),
+            *([Mount(CUSTOM_PREFIX, app=custom_app)] if custom_app is not None else []),
             Route("/api", demo, methods=METHODS),
             Route("/api/{remaining:path}", demo, methods=METHODS),
             Mount("/", app=StaticFiles(directory=settings.static, html=True, check_dir=False, follow_symlink=False)),
@@ -131,12 +143,14 @@ def create_app(settings: Settings, *, investigator_provider: ExplanationProvider
         raw_path = request.scope.get("raw_path", b"")
         query = request.scope["query_string"]
         body_size = request.headers.get("content-length", "0")
-        if request.method not in METHODS:
-            response = error(405, "METHOD_NOT_ALLOWED", "The demo accepts GET and HEAD.")
-            response.headers["Allow"] = ", ".join(METHODS)
+        methods = CUSTOM_ROUTES.get(request.url.path, METHODS) if custom_app is not None else METHODS
+        if request.method not in methods:
+            message = "The demo accepts GET and HEAD." if methods is METHODS else "This custom endpoint does not accept that method."
+            response = error(405, "METHOD_NOT_ALLOWED", message)
+            response.headers["Allow"] = ", ".join(methods)
         elif len(raw_path) + len(query) > 512:
             response = error(414, "REQUEST_TARGET_TOO_LONG", "The demo request URL is too long.")
-        elif request.headers.get("transfer-encoding") or body_size != "0":
+        elif request.method != "POST" and (request.headers.get("transfer-encoding") or body_size != "0"):
             response = error(413, "REQUEST_BODY_NOT_ALLOWED", "The demo accepts requests without a body.")
         else:
             response = await call_next(request)
@@ -176,15 +190,18 @@ def configured_hosts() -> tuple[str, ...]:
     return tuple(dict.fromkeys(hosts))
 
 
-def main() -> None:
-    settings = Settings(
+def configured_settings() -> Settings:
+    return Settings(
         bundle=Path(os.environ.get("GHOSTFORECAST_BUNDLE_DIR", "/app/bundle")),
         static=Path(os.environ.get("GHOSTFORECAST_STATIC_DIR", "/app/static")),
         allowed_hosts=configured_hosts(),
         hsts=os.environ.get("GHOSTFORECAST_HSTS") == "1",
     )
+
+
+def run_server(app: Starlette) -> None:
     uvicorn.run(
-        create_app(settings),
+        app,
         host=os.environ.get("GHOSTFORECAST_BIND_HOST", "0.0.0.0"),
         port=bounded_int("PORT", 8080, 1, 65535),
         limit_concurrency=bounded_int("GHOSTFORECAST_CONCURRENCY", 32, 4, 256),
@@ -198,6 +215,10 @@ def main() -> None:
         http="h11",
         ws="none",
     )
+
+
+def main() -> None:
+    run_server(create_app(configured_settings()))
 
 
 if __name__ == "__main__":

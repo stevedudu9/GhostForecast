@@ -1,0 +1,24 @@
+name: ghostforecast-live
+services:
+  ghostforecast:
+    image: ghostforecast-live:local
+    build:
+      context: .
+      target: live
+      args:
+        DEMO_BUNDLE_SHA256: ${DEMO_BUNDLE_SHA256:?set the verified demo archive SHA-256}
+    environment:
+      GHOSTFORECAST_ALLOWED_HOSTS: "${GHOSTFORECAST_ALLOWED_HOSTS:-localhost,127.0.0.1}"
+      GHOSTFORECAST_PUBLIC_ORIGIN: "${GHOSTFORECAST_PUBLIC_ORIGIN:-http://127.0.0.1:8080}"
+      GHOSTFORECAST_CONCURRENCY: "16"
+      GHOSTFORECAST_HSTS: "${GHOSTFORECAST_HSTS:-0}"
+    ports:
+      - "127.0.0.1:${GHOSTFORECAST_HOST_PORT:-8080}:8080"
+    read_only: true
+    init: true
+    cap_drop: [ALL]
+    security_opt: ["no-new-privileges:true"]
+    mem_limit: "${GHOSTFORECAST_LIVE_MEMORY:-512m}"
+    memswap_limit: "${GHOSTFORECAST_LIVE_MEMORY:-512m}"
+    cpus: "${GHOSTFORECAST_LIVE_CPUS:-1.0}"
+    pids_limit: 64

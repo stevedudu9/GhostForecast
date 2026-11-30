@@ -47,11 +47,11 @@ async function customRequest<Result>(path: string, options: RequestInit): Promis
   try {
     response = await fetch(`${prefix}/${path}`, { ...options, cache: "no-store" });
   } catch {
-    throw new Error("The local analysis service is unreachable. Check that it is running and retry.");
+    throw new Error("The analysis service is unreachable. Check the connection and retry.");
   }
   if (!response.ok) {
     const payload = await response.json().catch(() => ({}));
-    throw new Error(typeof payload.detail === "string" ? payload.detail : "The local analysis service could not complete the request.");
+    throw new Error(typeof payload.detail === "string" ? payload.detail : "The analysis service could not complete the request.");
   }
   return response.json();
 }
