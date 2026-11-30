@@ -1,5 +1,7 @@
 # Reproducible demo deployment
 
+The local Investigator build reads the existing verified archive and uses the same read-only request limits. The pinned public checkpoint predates this Investigator implementation. [Investigator guide](INVESTIGATOR.md)
+
 The production image serves the compiled React application and the existing demo API from a single origin. Starlette and Uvicorn serve the verified response files. The scientific backend and its training packages stay in the local benchmark environment. The production image contains the pinned prepared data, its EIA attribution, four clean runs, 16 outage runs, four calibration runs, and 101 API responses prepared from those records. The image validates the archive digest at build time and validates the extracted files and protocol versions at startup.
 
 ## Prepare or obtain the release bundle

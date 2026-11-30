@@ -18,7 +18,9 @@ from starlette.responses import FileResponse, JSONResponse
 from starlette.routing import Mount, Route
 from starlette.staticfiles import StaticFiles
 
-from .bundle import BundleError, response_name, routes, verify_directory
+from ghostforecast.investigator import PATH, ExplanationProvider, InvalidInvestigation, investigate, parse_investigation
+
+from .bundle import MODELS, SCENARIOS, BundleError, parse_object, response_name, routes, verify_directory
 
 LOGGER = logging.getLogger("uvicorn.error")
 API_ROUTES = routes()
@@ -48,7 +50,7 @@ def error(status: int, code: str, message: str) -> JSONResponse:
     return JSONResponse({"detail": {"code": code, "message": message}}, status_code=status)
 
 
-def create_app(settings: Settings) -> Starlette:
+def create_app(settings: Settings, *, investigator_provider: ExplanationProvider | None = None) -> Starlette:
     if not settings.allowed_hosts or any("*" in host or "/" in host or ":" in host for host in settings.allowed_hosts):
         raise ValueError("Set GHOSTFORECAST_ALLOWED_HOSTS to an explicit comma-separated list of hostnames without ports.")
 
@@ -58,10 +60,28 @@ def create_app(settings: Settings) -> Starlette:
         if not (settings.static / "index.html").is_file():
             raise BundleError("The compiled frontend index is missing.")
         LOGGER.info("Verified demo fixture %s and %s benchmark records", manifest["dataset_sha256"], len(manifest["records"]))
+        app.state.investigator_matrix = read_saved("/api/v1/demo/survival")
         yield
+
+    def read_saved(path: str) -> dict:
+        return parse_object((settings.bundle / response_name(path)).read_bytes(), path)
 
     async def health(request: Request):
         return JSONResponse({"status": "ok"})
+
+    def investigator(request: Request):
+        try:
+            query = parse_investigation(request.query_params.multi_items(), MODELS, SCENARIOS)
+        except InvalidInvestigation as exc:
+            return error(422, "INVALID_INVESTIGATION", str(exc))
+
+        def load_cell(model: str, scenario: str) -> dict:
+            try:
+                return read_saved(f"/api/v1/demo/survival/{model}/{scenario}")
+            except (OSError, BundleError):
+                return {}
+
+        return JSONResponse(investigate(request.app.state.investigator_matrix, load_cell, query, investigator_provider))
 
     async def demo(request: Request):
         path = request.url.path
@@ -94,6 +114,7 @@ def create_app(settings: Settings) -> Starlette:
     app = Starlette(
         routes=[
             Route("/api/health", health, methods=METHODS),
+            Route(PATH, investigator, methods=METHODS),
             Route("/api", demo, methods=METHODS),
             Route("/api/{remaining:path}", demo, methods=METHODS),
             Mount("/", app=StaticFiles(directory=settings.static, html=True, check_dir=False, follow_symlink=False)),

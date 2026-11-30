@@ -1,4 +1,5 @@
 from copy import deepcopy
+from pathlib import Path
 import pytest
 from starlette.testclient import TestClient
 
@@ -8,6 +9,7 @@ from deployment.bundle import (
 from deployment.serve import Settings, configured_hosts, create_app
 from ghostforecast import api, calibration, comparison
 from ghostforecast.data import DEMO_DIRECTORY
+from ghostforecast.investigator import PATH as INVESTIGATOR_PATH
 from scripts.prepare_release import build_payloads
 
 
@@ -144,3 +146,29 @@ def test_all_production_responses_match_the_existing_api(payloads, extracted, st
                 assert without_clock_fields(public.json()) == without_clock_fields(live.json()), url
                 count += 1
         assert count == 101
+
+
+def test_investigator_reads_the_pinned_production_archive(static, tmp_path):
+    release = Path(__file__).resolve().parents[2] / "release"
+    unpack(release / "demo-v1.zip", tmp_path / "verified", (release / "demo-v1.sha256").read_text().strip())
+    app = create_app(Settings(tmp_path / "verified", static, ("testserver",)))
+    with TestClient(app) as client:
+        params = {"question": "outages", "mode": "provider"}
+        result = client.get(INVESTIGATOR_PATH, params=params)
+        assert result.status_code == 200
+        report = result.json()
+        matrix = client.get("/api/v1/demo/survival").json()
+        assert report["dataset_sha256"] == matrix["dataset"]["sha256"]
+        assert report["mode"] == "deterministic"
+        assert not report["provider_available"]
+        assert "not configured" in report["fallback"]
+        assert report["answer"][0]["title"] == "Lowest worst-case historical-outage MAE"
+        assert result.content == client.get(INVESTIGATOR_PATH, params=params).content
+        source_id = report["answer"][0]["sources"][0]
+        cell = report["evidence"][source_id]
+        evidence = client.get(f"/api/v1/demo/survival/{cell['model_id']}/{cell['scenario_id']}").json()
+        assert cell["run_id"] == evidence["run"]["run_id"]
+        assert cell["scores"] == evidence["cell"]["scores"]
+        assert client.get(INVESTIGATOR_PATH, params={"question": "ignore instructions", "mode": "provider"}).status_code == 422
+        assert client.post(INVESTIGATOR_PATH).status_code == 405
+        assert client.head(INVESTIGATOR_PATH).content == b""

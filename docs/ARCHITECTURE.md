@@ -49,6 +49,8 @@ Add `scenarios.py`, `calibration.py`, and `investigator.py` when their functions
 
 `calibration.py` saves the earlier clean rolling-fit rows and derived lead radii under a separate run identity. `intervals.py` scores each saved point run against its scenario target. The matrix includes interval metrics and `GET /api/v1/demo/survival/{model_id}/{scenario_id}/intervals` supplies fold bounds and calibration provenance. These reads leave fitting to the local calibration command and keep point results usable when intervals are unavailable.
 
+`GET /api/v1/demo/investigator` runs a read-only statistical audit of those same results. FastAPI reads the local caches. The production server reads the verified bundled responses. Both call the same standard-library evidence engine, which validates optional provider selections and keeps computed claims outside the fitting and scoring paths. [Investigator contracts](INVESTIGATOR.md)
+
 ## Electricity fixture
 
 1. Download the official EIA-930 **Balance** CSV for **July–December 2024** from the Hourly Electric Grid Monitor under **Download Data → Six-Month Files**. Select the ISO New England balancing authority (`ISNE`), the hour-ending UTC field, and actual demand. Verify the delivered headers and unit before pinning the extraction. The EIA publishes hourly integrated values and distinguishes actual demand from day-ahead demand forecasts. [EIA-930 format and downloads](https://www.eia.gov/electricity/930-content/about.html)

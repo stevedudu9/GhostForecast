@@ -80,10 +80,11 @@ function EvidenceValues({ evidence, unit, model, foldIndex, setFoldIndex }: {
   </>;
 }
 
-export default function MatrixEvidence({ model, label, scenario, initial, expected, unit, onClose }: {
+export default function MatrixEvidence({ model, label, scenario, issue, initial, expected, unit, onClose }: {
   model: ModelId;
   label: string;
   scenario: MatrixScenario;
+  issue?: string;
   initial: MatrixCell;
   expected: number;
   unit: string;
@@ -100,14 +101,20 @@ export default function MatrixEvidence({ model, label, scenario, initial, expect
     const signal = AbortSignal.any([request.signal, AbortSignal.timeout(20_000)]);
     void fetchSurvivalEvidence(model, scenario.id, signal).then((loaded) => {
       if (!request.signal.aborted) {
-        setFoldIndex(Math.max(0, (loaded.run?.folds.length ?? 1) - 1));
+        if (!loaded.run || loaded.run.run_id !== initial.run_id) {
+          throw new Error("The saved run no longer matches this evidence. Refresh the matrix and try again.");
+        }
+        const index = issue ? loaded.run.folds.findIndex((fold) => Date.parse(fold.issue_at) === Date.parse(issue))
+          : loaded.run.folds.length - 1;
+        if (index < 0) throw new Error("The referenced UTC fold is unavailable in this saved run.");
+        setFoldIndex(index);
         setResult(loaded);
       }
     }).catch((reason: unknown) => {
       if (!request.signal.aborted) setError(reason instanceof Error ? reason.message : "Unable to load fold evidence.");
     });
     return () => request.abort();
-  }, [model, scenario.id, initial.status, attempt]);
+  }, [model, scenario.id, initial.status, initial.run_id, issue, attempt]);
 
   const cell = result?.cell ?? initial;
   return (
@@ -115,7 +122,10 @@ export default function MatrixEvidence({ model, label, scenario, initial, expect
       <header className="panel matrix-evidence-header">
         <div><h2 id="matrix-evidence-heading" tabIndex={-1}>{label} evidence</h2>
           <p className="secondary">{scenarioFamilies[scenario.family]} · {scenario.label}</p></div>
-        <button className="button" type="button" onClick={onClose}>Close evidence</button>
+        <div className="matrix-evidence-actions">
+          <a className="button" href={`#investigator?${new URLSearchParams({ model, scenario: scenario.id })}`}>Audit this result</a>
+          <button className="button" type="button" onClick={onClose}>Close evidence</button>
+        </div>
       </header>
       {cell.status !== "ready" ? (
         <div className="panel matrix-evidence-message" role="status">

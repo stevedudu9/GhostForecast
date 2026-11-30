@@ -30,6 +30,10 @@ function modelHeading(row: MatrixRow) {
   return row.model_id === "seasonal_naive" ? `${row.label} (weekly)` : row.label;
 }
 
+function matrixFragment() {
+  return window.location.hash.startsWith("#survival?") ? window.location.hash.split("?")[1] : "";
+}
+
 const summaryColumns: {
   label: string;
   read: (row: MatrixRow) => number | null;
@@ -106,7 +110,9 @@ export default function SurvivalMatrix() {
   const [attempt, setAttempt] = useState(0);
   const [selectedMetric, setSelectedMetric] = useState<MatrixMetric>("mae");
   const [mobileScenario, setMobileScenario] = useState<string | null>(null);
-  const [selection, setSelection] = useState<{ row: MatrixRow; cell: MatrixCell; scenario: MatrixScenario } | null>(null);
+  const [selection, setSelection] = useState<{ row: MatrixRow; cell: MatrixCell; scenario: MatrixScenario; issue?: string } | null>(null);
+  const [fragment, setFragment] = useState(matrixFragment);
+  const [linkError, setLinkError] = useState<string | null>(null);
   const trigger = useRef<HTMLButtonElement | null>(null);
   const scenarioSelect = useRef<HTMLSelectElement>(null);
 
@@ -124,6 +130,33 @@ export default function SurvivalMatrix() {
   }, [attempt]);
 
   useEffect(() => {
+    const sync = () => setFragment(matrixFragment());
+    window.addEventListener("hashchange", sync);
+    return () => window.removeEventListener("hashchange", sync);
+  }, []);
+
+  useEffect(() => {
+    if (!data || !fragment) return;
+    const params = new URLSearchParams(fragment);
+    const scenario = data.scenarios.find(({ id }) => id === params.get("scenario"));
+    const row = data.rows.find(({ model_id }) => model_id === params.get("model"));
+    const cell = row?.cells.find(({ scenario_id }) => scenario_id === scenario?.id);
+    const expectedRun = params.get("run");
+    const calibration = params.get("calibration");
+    const requestedMetric = matrixMetrics.find(({ id }) => id === params.get("metric"));
+    if (!row || !scenario || !cell || (expectedRun && cell.run_id !== expectedRun)
+      || (calibration && data.uncertainty[row.model_id]?.[scenario.id]?.calibration_run_id !== calibration)) {
+      setSelection(null);
+      setLinkError("This link does not match the saved evidence. Choose a current matrix cell to inspect it.");
+      return;
+    }
+    setLinkError(null);
+    setSelectedMetric(requestedMetric?.id ?? "mae");
+    setMobileScenario(scenario.id);
+    setSelection({ row, cell, scenario, issue: params.get("issue") ?? undefined });
+  }, [data, fragment]);
+
+  useEffect(() => {
     if (selection) document.getElementById("matrix-evidence-heading")?.focus();
   }, [selection]);
 
@@ -136,9 +169,16 @@ export default function SurvivalMatrix() {
 
   function closeEvidence() {
     setSelection(null);
+    clearLink();
     const button = trigger.current;
     if (button?.getClientRects().length) button.focus();
     else scenarioSelect.current?.focus();
+  }
+
+  function clearLink() {
+    if (matrixFragment()) window.history.replaceState(null, "", "#survival");
+    setFragment("");
+    setLinkError(null);
   }
 
   const intervalMode = isIntervalMetric(selectedMetric);
@@ -164,6 +204,7 @@ export default function SurvivalMatrix() {
         <button className="button" type="button" onClick={reload} disabled={loading}>{error ? "Retry matrix" : "Refresh results"}</button>
       </header>
       {error && <p className="panel error-panel matrix-load-status" role="alert">{error}{data ? " Showing the last loaded results." : ""}</p>}
+      {linkError && <p className="panel error-panel matrix-load-status" role="alert">{linkError}</p>}
       {loading && <p className="panel matrix-load-status" role="status">Loading saved benchmark results…</p>}
       {data && <>
         <section className="panel survival-grid" aria-labelledby="survival-grid-heading">
@@ -183,7 +224,7 @@ export default function SurvivalMatrix() {
           <div className="matrix-select matrix-scenario-select">
             <label htmlFor="matrix-scenario">Scenario</label>
             <select ref={scenarioSelect} id="matrix-scenario" value={visibleScenario}
-              onChange={(event) => { setMobileScenario(event.target.value); setSelection(null); }}>
+              onChange={(event) => { clearLink(); setMobileScenario(event.target.value); setSelection(null); }}>
               {Object.entries(scenarioFamilies).map(([family, label]) => (
                 <optgroup key={family} label={label}>{data.scenarios.filter((scenario) => scenario.family === family).map((scenario) =>
                   <option key={scenario.id} value={scenario.id}>{scenario.label}</option>)}</optgroup>
@@ -224,6 +265,7 @@ export default function SurvivalMatrix() {
                       aria-controls={selected ? "matrix-evidence" : undefined}
                       aria-label={`${modelHeading(row)}, ${scenarioFamilies[scenario.family]} ${scenario.label}, ${metricChoice.label} ${value === null ? "unavailable" : text + (selectedMetric === "degradation" || selectedMetric === "coverage" ? "" : ` ${data.dataset.unit}`)}, ${status}.${best ? " Best available." : ""} Inspect evidence`}
                       onClick={(event) => {
+                        clearLink();
                         trigger.current = event.currentTarget;
                         setMobileScenario(scenario.id);
                         setSelection({ row, cell, scenario });
@@ -255,8 +297,8 @@ export default function SurvivalMatrix() {
           {!data.rows.some((row) => row.cells[0].status === "ready") && <p className="matrix-scope">
             Prepare results from <a href="#dataset">Dataset</a> or use the local benchmark command.</p>}
         </section>
-        {selection && <MatrixEvidence key={`${selection.row.model_id}:${selection.scenario.id}`}
-          model={selection.row.model_id} label={modelHeading(selection.row)} scenario={selection.scenario}
+        {selection && <MatrixEvidence key={`${selection.row.model_id}:${selection.scenario.id}:${selection.issue ?? ""}`}
+          model={selection.row.model_id} label={modelHeading(selection.row)} scenario={selection.scenario} issue={selection.issue}
           initial={selection.cell} expected={data.expected_score_count} unit={data.dataset.unit} onClose={closeEvidence} />}
         <Tradeoffs data={data} />
       </>}

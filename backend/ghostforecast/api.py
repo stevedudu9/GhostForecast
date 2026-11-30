@@ -1,10 +1,12 @@
-from fastapi import FastAPI, HTTPException
+from fastapi import FastAPI, HTTPException, Request
+from fastapi.encoders import jsonable_encoder
 
 from .calibration import CalibrationResults
 from .comparison import DemoModelResults, EvaluatedModel, EvaluatedOutage, EvaluatedShock
 from .data import DemoDataError, DemoDataset, load_demo_dataset
 from .evaluation import BaselineRun, run_demo_baseline
 from .intervals import IntervalEvaluation
+from .investigator import PATH, InvalidInvestigation, investigate, parse_investigation
 from .models import ModelId
 from .outages import InputOutagePreset
 from .scenarios import OutcomeShockRun, OutcomeShockSeverity, run_outcome_shock
@@ -73,3 +75,20 @@ def demo_survival_intervals(model_id: ModelId, scenario_id: str) -> IntervalEval
     if scenario is None:
         raise HTTPException(status_code=422, detail="Unknown frozen scenario.")
     return survival_intervals(_verified_dataset(), model_results, calibration_results, model_id, scenario)
+
+
+@app.get(PATH)
+def demo_investigator(request: Request) -> dict:
+    if len(request.scope["query_string"]) > 384:
+        raise HTTPException(status_code=414, detail="The Investigator query is too long.")
+    try:
+        query = parse_investigation(request.query_params.multi_items(), ModelId, SCENARIO_BY_ID)
+    except InvalidInvestigation as error:
+        raise HTTPException(status_code=422, detail=str(error)) from error
+    dataset = _verified_dataset()
+    matrix = jsonable_encoder(build_survival_matrix(dataset, model_results, calibration_results))
+
+    def load_cell(model: str, scenario: str) -> dict:
+        return jsonable_encoder(survival_evidence(dataset, model_results, ModelId(model), SCENARIO_BY_ID[scenario]))
+
+    return investigate(matrix, load_cell, query, getattr(request.app.state, "investigator_provider", None))

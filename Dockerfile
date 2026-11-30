@@ -29,6 +29,7 @@ COPY deployment/runtime.lock /app/runtime.lock
 RUN pip install --disable-pip-version-check --no-cache-dir --only-binary=:all: --require-hashes -r runtime.lock \
     && pip check
 COPY deployment/bundle.py deployment/serve.py /app/deployment/
+COPY backend/ghostforecast/investigator.py /app/ghostforecast/
 COPY LICENSE /app/LICENSE
 COPY --from=frontend /build/dist /app/static
 COPY --from=data /verified /app/bundle

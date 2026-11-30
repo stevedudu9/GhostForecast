@@ -6,6 +6,11 @@ deployment/*
 !deployment/bundle.py
 !deployment/serve.py
 !deployment/runtime.lock
+!backend/
+backend/*
+!backend/ghostforecast/
+backend/ghostforecast/*
+!backend/ghostforecast/investigator.py
 !frontend/
 frontend/*
 !frontend/package.json

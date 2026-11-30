@@ -46,6 +46,8 @@ Prepare the separate clean calibration fits with the command below. It caches ca
 .\.venv\Scripts\python.exe scripts/calibrate_demo.py --report
 ```
 
+Open **Investigator** to audit the saved benchmark by model, scenario, and recommendation priority. The deterministic summary links each finding to the matching Survival matrix evidence. See the [Investigator guide](docs/INVESTIGATOR.md) for the ranking rules and optional provider boundary.
+
 Run the checks from the repository root.
 
 ```powershell
