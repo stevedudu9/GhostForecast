@@ -7,12 +7,12 @@ from datetime import datetime
 from enum import IntEnum
 
 from .evaluation import BaselineRun, ForecastPoint
+from .statistical import MAE_TOLERANCE_MULTIPLIER, increased_target
 
 SCHEMA_VERSION = 1
 SCENARIO_VERSION = 1
 FIRST_AFFECTED_LEAD = 7
 LAST_AFFECTED_LEAD = 12
-MAE_TOLERANCE_MULTIPLIER = 1.25
 
 
 class OutcomeShockSeverity(IntEnum):
@@ -72,7 +72,7 @@ def _simulate_point(point: ForecastPoint, config: OutcomeShockConfig) -> ShockPo
     in_window = config.first_affected_lead <= point.lead_hour <= config.last_affected_lead
     changed = config.severity_percent != 0 and in_window
     target = (
-        point.actual_mw * (100 + config.severity_percent) / 100 if changed else point.actual_mw
+        increased_target(point.actual_mw, config.severity_percent) if changed else point.actual_mw
     )
     return ShockPoint(point.lead_hour, point.target_at, point.actual_mw, point.forecast_mw, target, changed)
 

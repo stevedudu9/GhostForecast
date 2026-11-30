@@ -100,6 +100,8 @@ def test_production_limits_and_security_headers(extracted, static):
         assert client.get(f"/api/health?x={'x' * 512}").status_code == 414
         assert client.post("/api/health").status_code == 405
         assert client.get("/api/docs").status_code == 404
+        assert client.get("/api/v1/custom/capabilities").status_code == 404
+        assert client.post("/api/v1/custom/job").status_code == 405
         assert client.get("/records/anything.json").status_code == 404
         assert client.get("/api/v1/demo/outcome-shock?severity_percent=7").status_code == 422
         assert client.get("/api/v1/demo/outcome-shock?severity_percent=10&severity_percent=10").status_code == 422

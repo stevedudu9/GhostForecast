@@ -1,15 +1,16 @@
 from dataclasses import dataclass, replace
 from datetime import datetime
-from math import fsum, isfinite
+from math import fsum
 from time import perf_counter
 from typing import Literal
 
-from .calibration import ALPHA, EXPECTED_RESIDUALS, NOMINAL_PERCENT, CalibrationResult
+from .calibration import EXPECTED_RESIDUALS, NOMINAL_PERCENT, CalibrationResult
 from .comparison import EXPECTED_SCORES
 from .data import HOUR
 from .evaluation import CONFIG, FINAL_ORIGINS, BaselineRun
 from .outages import HistoricalOutageRun, OutagePoint
 from .scenarios import OutcomeShockRun, ShockPoint
+from .statistical import interval_components
 
 IntervalRun = BaselineRun | OutcomeShockRun | HistoricalOutageRun
 
@@ -63,12 +64,8 @@ class IntervalEvaluation:
 def score_interval(
     lead: int, target_at: datetime, forecast: float, radius: float, target: float,
 ) -> IntervalPoint:
-    lower, upper = forecast - radius, forecast + radius
-    if radius < 0 or not all(isfinite(value) for value in (lower, upper, target)):
-        raise ValueError("Interval scoring requires finite bounds and targets.")
-    width = 2 * radius
-    distance = max(lower - target, target - upper, 0.0)
-    return IntervalPoint(lead, target_at, lower, upper, target, lower <= target <= upper, width, width + (2 / ALPHA) * distance)
+    lower, upper, covered, width, winkler = interval_components(forecast, radius, target)
+    return IntervalPoint(lead, target_at, lower, upper, target, covered, width, winkler)
 
 
 def summarize_intervals(points: tuple[IntervalPoint, ...]) -> IntervalMetrics:

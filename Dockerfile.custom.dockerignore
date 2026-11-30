@@ -1,0 +1,15 @@
+**
+!Dockerfile.custom
+!deployment/
+!deployment/runtime.lock
+!deployment/custom-requirements.txt
+!backend/
+!backend/ghostforecast/
+!backend/ghostforecast/__init__.py
+!backend/ghostforecast/custom_analysis.py
+!backend/ghostforecast/custom_api.py
+!backend/ghostforecast/custom_input.py
+!backend/ghostforecast/custom_jobs.py
+!backend/ghostforecast/investigator.py
+!backend/ghostforecast/lightgbm_model.py
+!backend/ghostforecast/statistical.py

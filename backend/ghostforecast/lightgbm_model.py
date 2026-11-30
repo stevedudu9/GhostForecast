@@ -91,13 +91,19 @@ def predict_lightgbm(available_history: Sequence[float], steps: int, history_end
     history = np.asarray(available_history, dtype=float)
     first_hour = int(history_end.timestamp()) // 3600 - (len(history) - 1)
     train_cutoffs, train_steps = historical_training_rows(first_hour, len(history), steps)
+    return fit_direct_forecast(history, first_hour, steps, train_cutoffs, train_steps, BOOSTING_ROUNDS)
+
+
+def fit_direct_forecast(
+    history: np.ndarray, first_hour: int, steps: int, train_cutoffs: np.ndarray, train_steps: np.ndarray, rounds: int,
+) -> np.ndarray:
     if not len(train_cutoffs):
         raise ValueError("LightGBM has no historical issue/lead rows with available labels")
 
     train_features = feature_matrix(history, first_hour, train_cutoffs, train_steps)
     labels = history[train_cutoffs + train_steps]
     train_set = lgb.Dataset(train_features, label=labels, feature_name=list(FEATURE_NAMES))
-    model = lgb.train(dict(PARAMETERS), train_set, num_boost_round=BOOSTING_ROUNDS)
+    model = lgb.train(dict(PARAMETERS), train_set, num_boost_round=rounds)
     forecast_features = feature_matrix(history, first_hour, np.full(steps, len(history) - 1), np.arange(1, steps + 1))
     forecasts = np.asarray(model.predict(forecast_features, num_threads=1))
     if forecasts.shape != (steps,) or not np.isfinite(forecasts).all():

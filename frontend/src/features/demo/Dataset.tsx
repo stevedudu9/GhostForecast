@@ -4,11 +4,12 @@ import { dateUtc } from "./format";
 const eiaDocumentation = "https://www.eia.gov/electricity/930-content/about.html";
 const precomputedDemo = import.meta.env.VITE_GHOSTFORECAST_DEMO_MODE === "precomputed";
 
-export default function Dataset({ run, busy, error, onRun }: {
+export default function Dataset({ run, busy, error, onRun, customEnabled }: {
   run: BaselineRun | null;
   busy: boolean;
   error: string | null;
   onRun: () => void;
+  customEnabled: boolean;
 }) {
   return (
     <>
@@ -45,6 +46,11 @@ export default function Dataset({ run, busy, error, onRun }: {
         </div>
         <p className="sr-only" role="status">{busy ? "Running baseline." : run ? "Baseline ready." : ""}</p>
       </section>
+      {customEnabled && <section className="panel dataset-panel custom-entry" aria-labelledby="custom-entry-heading">
+        <h2 id="custom-entry-heading">Use your own hourly data</h2>
+        <p className="secondary">Run Seasonal Naive and LightGBM on a local CSV.</p>
+        <a className="button" href="#custom">Open custom analysis</a>
+      </section>}
     </>
   );
 }

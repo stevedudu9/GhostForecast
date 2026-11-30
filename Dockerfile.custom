@@ -1,0 +1,15 @@
+FROM python:3.12.16-slim-bookworm@sha256:44cf1793efa7c7a476bb0f2cff81443f4a072c90c1cb127e2924933daa3e8c64
+
+WORKDIR /app
+ENV PYTHONDONTWRITEBYTECODE=1 PYTHONUNBUFFERED=1 OMP_NUM_THREADS=1 OPENBLAS_NUM_THREADS=1 MKL_NUM_THREADS=1
+RUN apt-get update && apt-get install -y --no-install-recommends libgomp1 && rm -rf /var/lib/apt/lists/*
+COPY deployment/runtime.lock deployment/custom-requirements.txt ./
+RUN pip install --disable-pip-version-check --no-cache-dir --only-binary=:all: --require-hashes -r runtime.lock \
+    && pip install --disable-pip-version-check --no-cache-dir --only-binary=:all: -r custom-requirements.txt \
+    && pip check
+COPY backend/ghostforecast/ /app/ghostforecast/
+USER 65532:65532
+EXPOSE 8001
+HEALTHCHECK --interval=5s --timeout=2s --start-period=5s --retries=4 \
+  CMD ["python", "-c", "from urllib.request import urlopen; urlopen('http://127.0.0.1:8001/api/v1/custom/capabilities', timeout=1).close()"]
+CMD ["python", "-m", "uvicorn", "ghostforecast.custom_api:app", "--host", "0.0.0.0", "--port", "8001", "--workers", "1", "--limit-concurrency", "12", "--timeout-keep-alive", "2", "--timeout-graceful-shutdown", "5", "--h11-max-incomplete-event-size", "16384", "--http", "h11", "--ws", "none", "--no-proxy-headers", "--no-access-log", "--no-server-header"]

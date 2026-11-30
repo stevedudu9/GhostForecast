@@ -51,6 +51,8 @@ Add `scenarios.py`, `calibration.py`, and `investigator.py` when their functions
 
 `GET /api/v1/demo/investigator` runs a read-only statistical audit of those same results. FastAPI reads the local caches. The production server reads the verified bundled responses. Both call the same standard-library evidence engine, which validates optional provider selections and keeps computed claims outside the fitting and scoring paths. [Investigator contracts](INVESTIGATOR.md)
 
+The optional local CSV service has its own FastAPI entry point and loopback port. It admits a single isolated worker and serves progress and results through an in-memory job capability. It reuses the shared statistical and Investigator logic with a separate hourly protocol. The hosted image keeps serving saved evidence. [Custom analysis](CUSTOM_ANALYSIS.md)
+
 ## Electricity fixture
 
 1. Download the official EIA-930 **Balance** CSV for **July–December 2024** from the Hourly Electric Grid Monitor under **Download Data → Six-Month Files**. Select the ISO New England balancing authority (`ISNE`), the hour-ending UTC field, and actual demand. Verify the delivered headers and unit before pinning the extraction. The EIA publishes hourly integrated values and distinguishes actual demand from day-ahead demand forecasts. [EIA-930 format and downloads](https://www.eia.gov/electricity/930-content/about.html)

@@ -62,7 +62,11 @@ The [handoff](docs/HANDOFF.md) records the verified versions and remaining work.
 
 The [deployment guide](docs/DEPLOYMENT.md) covers the verified release archive, clean Docker build, local startup, hosted settings and low-cost hosting options. The production container serves the compiled frontend and saved API responses without fitting models. Refresh the release archive when the verified benchmark artifacts change.
 
-The [Render Free walkthrough](docs/DEPLOYMENT.md#deploy-on-render-free) uses the checked-in Blueprint and verified demo bundle. The hosted experience replays the pinned electricity benchmark. Live custom-dataset analysis is a future feature.
+The [Render Free walkthrough](docs/DEPLOYMENT.md#deploy-on-render-free) uses the checked-in Blueprint and verified demo bundle. The hosted experience replays the pinned electricity benchmark.
+
+## Custom analysis
+
+The [local custom analysis guide](docs/CUSTOM_ANALYSIS.md) describes the opt-in CSV workflow, supported hourly format, chronological calibration and evaluation, and the separate constrained Docker service.
 
 ## Electricity demo data
 

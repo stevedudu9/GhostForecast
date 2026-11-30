@@ -59,7 +59,7 @@ Open [the local demo](http://127.0.0.1:8080) while the container is running. Use
 
 ### Public demo scope
 
-The hosted app replays saved forecasts and scores for one pinned EIA dataset. **Run baseline** and **Run stress test** retrieve precomputed records from the image. Live analysis of custom datasets is a future feature with a separate execution path. The research environment continues to support rebuilding the frozen benchmark locally.
+The hosted app replays saved forecasts and scores for one pinned EIA dataset. **Run baseline** and **Run stress test** retrieve precomputed records from the image. [Live custom analysis](CUSTOM_ANALYSIS.md) runs on a separate local service with its own resource limits. The research environment continues to support rebuilding the frozen benchmark locally.
 
 ## Hosted settings
 

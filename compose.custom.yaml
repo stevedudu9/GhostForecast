@@ -1,0 +1,17 @@
+name: ghostforecast-custom
+services:
+  custom-analysis:
+    image: ghostforecast-custom:local
+    build:
+      context: .
+      dockerfile: Dockerfile.custom
+    ports:
+      - "127.0.0.1:8001:8001"
+    read_only: true
+    init: true
+    cap_drop: [ALL]
+    security_opt: ["no-new-privileges:true"]
+    mem_limit: 512m
+    memswap_limit: 512m
+    cpus: 1.0
+    pids_limit: 32

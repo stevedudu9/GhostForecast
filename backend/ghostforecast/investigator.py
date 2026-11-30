@@ -137,12 +137,12 @@ def _amount(value: float) -> str:
     return f"{value:,.2f}"
 
 
-def _point_text(cell: Evidence) -> str:
+def _point_text(cell: Evidence, unit: str) -> str:
     scores = cell.scores
-    text = f"MAE {_amount(scores['mae_mw'])} MW across {cell.score_count:,} matched scores"
+    text = f"MAE {_amount(scores['mae_mw'])} {unit} across {cell.score_count:,} matched scores"
     if cell.scenario_id == "clean":
         return text + "."
-    text += f". The same model’s clean MAE was {_amount(scores['clean_mae_mw'])} MW."
+    text += f". The same model’s clean MAE was {_amount(scores['clean_mae_mw'])} {unit}."
     change = scores.get("degradation_percent")
     if _finite(change):
         return text + f" Relative change was {change:+,.2f}%."
@@ -152,7 +152,7 @@ def _point_text(cell: Evidence) -> str:
 
 def _recommendation(
     query: Investigation, cells: dict[tuple[str, str], Evidence], models: tuple[str, ...],
-    nonzero: tuple[str, ...], outages: tuple[str, ...],
+    nonzero: tuple[str, ...], outages: tuple[str, ...], unit: str,
 ) -> Finding:
     priority = query.priority
     use_outages = query.question == "outages" and priority == "worst_stressed_accuracy"
@@ -181,7 +181,7 @@ def _recommendation(
         return _finding("recommendation", label, "The required benchmark evidence is unavailable.", supporting, kind="unavailable")
     best = min(value for value, _ in candidates)
     winners = ", ".join(name for value, name in candidates if value == best)
-    unit = {"uncertainty": "percentage points", "efficiency": "ms"}.get(priority, "MW")
+    unit = {"uncertainty": "percentage points", "efficiency": "ms"}.get(priority, unit)
     message = f"{winners} {'tie at' if sum(value == best for value, _ in candidates) > 1 else 'leads at'} {_amount(best)} {unit}."
     if priority == "scenario":
         message += f" Comparison scope: {cells[models[0], query.scenario].scenario_label}."
@@ -199,7 +199,7 @@ def _fold_errors(fold: dict) -> list[float]:
             - point.get("simulated_target_mw", point["actual_mw"]) for point in fold["points"]]
 
 
-def _diagnose(cell: Evidence, clean: Evidence, run: dict | None) -> tuple[list[Finding], tuple[Evidence, ...]]:
+def _diagnose(cell: Evidence, clean: Evidence, run: dict | None, unit: str) -> tuple[list[Finding], tuple[Evidence, ...]]:
     if cell.scores is None or not run or not run.get("folds"):
         return [_finding("diagnosis", "Selected scenario evidence unavailable",
                          "This audit needs a complete, matching saved run.", (cell,), kind="unavailable")], ()
@@ -213,13 +213,13 @@ def _diagnose(cell: Evidence, clean: Evidence, run: dict | None) -> tuple[list[F
         },
     )
     tolerance = cell.scores.get("within_tolerance")
-    result = _point_text(cell)
+    result = _point_text(cell, unit)
     if tolerance is not None:
         result += " The run stayed within the frozen MAE tolerance." if tolerance else " The run exceeded the frozen MAE tolerance."
     findings = [_finding("diagnosis", f"{cell.model_label} · {cell.scenario_label}", result, (cell, clean)),
                 _finding("diagnosis-fold", "Highest-error fold in the selected run",
-                         f"MAE {_amount(fold_mae)} MW and signed error "
-                         f"{fold_signed:+,.2f} MW over {len(errors)} scores. The evidence opens this UTC issue.",
+                         f"MAE {_amount(fold_mae)} {unit} and signed error "
+                         f"{fold_signed:+,.2f} {unit} over {len(errors)} scores. The evidence opens this UTC issue.",
                          (fold_evidence,))]
     detail = {}
     if "window_summary" in run and run["config"]["severity_percent"] > 0:
@@ -232,7 +232,7 @@ def _diagnose(cell: Evidence, clean: Evidence, run: dict | None) -> tuple[list[F
         detail["affected_window"] = {**window, "improved_count": improved}
         findings.append(_finding("diagnosis-window", "What changed on the affected leads",
                                  f"On {window['score_count']:,} matched scores in the affected window, MAE went from "
-                                 f"{_amount(window['clean_mae_mw'])} to {_amount(window['stressed_mae_mw'])} MW. "
+                                 f"{_amount(window['clean_mae_mw'])} to {_amount(window['stressed_mae_mw'])} {unit}. "
                                  "The simulation changed the scoring target while holding forecasts fixed.", (cell, clean)))
         findings.append(_finding("diagnosis-movement", "How the simulated targets moved",
                                  f"The simulated targets moved closer to the fixed forecast on {improved:,} of "
@@ -280,10 +280,10 @@ def _provider_order(query: Investigation, provider: ExplanationProvider | None, 
     return original, "deterministic", "The optional explanation provider returned an invalid evidence selection."
 
 
-def _bias(cell: Evidence, run: dict | None) -> tuple[Finding, Evidence]:
+def _bias(cell: Evidence, run: dict | None, unit: str) -> tuple[Finding, Evidence]:
     mean = cell.scores["signed_error_mw"]
     direction = "overforecasting" if mean > 0 else "underforecasting" if mean < 0 else "no net signed error"
-    message = f"Mean forecast minus scoring target was {mean:+,.2f} MW over {cell.score_count:,} scores, indicating {direction} on average."
+    message = f"Mean forecast minus scoring target was {mean:+,.2f} {unit} over {cell.score_count:,} scores, indicating {direction} on average."
     if run:
         sums = [fsum(_fold_errors(fold)) for fold in run["folds"]]
         counts = {"fold_count": len(sums), "positive": sum(total > 0 for total in sums), "negative": sum(total < 0 for total in sums)}
@@ -293,22 +293,23 @@ def _bias(cell: Evidence, run: dict | None) -> tuple[Finding, Evidence]:
     return _finding(f"bias:{cell.id}", f"{cell.model_label} · {cell.scenario_label}", message, (cell,)), cell
 
 
-def _interval_text(cell: Evidence) -> str:
+def _interval_text(cell: Evidence, unit: str) -> str:
     interval = cell.interval
     return (
         f"Empirical coverage {_amount(interval['coverage_percent'])}% "
         f"({interval['covered_count']:,} of {interval['score_count']:,}) against "
         f"{interval['nominal_percent']:g}% nominal. Shortfall {_amount(interval['coverage_deficit_pp'])} pp. "
-        f"Mean width {_amount(interval['mean_width_mw'])} MW and mean Winkler score {_amount(interval['mean_winkler_mw'])} MW."
+        f"Mean width {_amount(interval['mean_width_mw'])} {unit} and mean Winkler score {_amount(interval['mean_winkler_mw'])} {unit}."
     )
 
 
 def investigate(
     matrix: dict, load_cell: Callable[[str, str], dict], query: Investigation,
-    provider: ExplanationProvider | None = None,
+    provider: ExplanationProvider | None = None, *, assumptions: tuple[str, ...] = ASSUMPTIONS,
 ) -> dict:
     """Compute an audit without changing source records or including request timings."""
     scenarios = {scenario["id"]: scenario for scenario in matrix["scenarios"]}
+    unit = matrix["dataset"].get("unit", "MW")
     models = tuple(row["model_id"] for row in matrix["rows"])
     cells = {
         (row["model_id"], cell["scenario_id"]): _evidence(matrix, row, scenarios[cell["scenario_id"]], cell)
@@ -320,11 +321,12 @@ def investigate(
     clean = cells[query.model, "clean"]
     evidence = {cell.id: cell for cell in cells.values()}
     groups: dict[str, list[Finding]] = {key: [] for key in GROUPS}
-    recommendation = _recommendation(query, cells, models, nonzero, outages)
+    recommendation = _recommendation(query, cells, models, nonzero, outages, unit)
     diagnosis = []
     if query.question == "model_failure":
         diagnosis, sources = _diagnose(
             selected, clean, _valid_run(selected, load_cell, matrix["fold_count"], matrix["horizon_hours"]),
+            unit,
         )
         evidence.update({source.id: source for source in sources})
     if query.question == "outages":
@@ -339,7 +341,7 @@ def investigate(
             worst = [cell for cell in tested if cell.scores["mae_mw"] == worst_mae]
             labels = ", ".join(cell.scenario_label for cell in worst)
             diagnosis.append(_finding(f"outages:{model}", f"{reference.model_label} · {labels}",
-                                      f"Highest MAE across the tested nonzero outages. {_point_text(worst[0])}",
+                                      f"Highest MAE across the tested nonzero outages. {_point_text(worst[0], unit)}",
                                       (*worst, *tested, reference)))
 
     relative = []
@@ -355,7 +357,7 @@ def investigate(
             labels = ", ".join(cell.scenario_label for cell in worst)
             scope = "Worst tested stress" if len(complete) == len(stressed) else "Worst available stress (incomplete grid)"
             groups["stress"].append(_finding(f"worst:{model}", f"{reference.model_label} · {labels}",
-                                             f"{scope} by absolute MAE. {_point_text(worst[0])}", (*worst, reference, *stressed)))
+                                             f"{scope} by absolute MAE. {_point_text(worst[0], unit)}", (*worst, reference, *stressed)))
         for cell in stressed:
             if cell.scores is None:
                 groups["gaps"].append(_finding(f"point-gap:{cell.id}", f"{cell.model_label} · {cell.scenario_label}",
@@ -367,21 +369,21 @@ def investigate(
             if cell.scores.get("within_tolerance") is False:
                 threshold = (matrix["mae_tolerance_multiplier"] - 1) * 100
                 groups["breaches"].append(_finding(f"breach:{cell.id}", f"{cell.model_label} · {cell.scenario_label}",
-                    f"Exceeded the frozen {threshold:g}% deterioration tolerance. {_point_text(cell)}", (cell, reference)))
-            bias, _ = _bias(cell, None)
+                    f"Exceeded the frozen {threshold:g}% deterioration tolerance. {_point_text(cell, unit)}", (cell, reference)))
+            bias, _ = _bias(cell, None, unit)
             groups["bias"].append(bias)
         if reference.scores is not None:
-            bias, updated = _bias(reference, _valid_run(reference, load_cell, matrix["fold_count"], matrix["horizon_hours"]))
+            bias, updated = _bias(reference, _valid_run(reference, load_cell, matrix["fold_count"], matrix["horizon_hours"]), unit)
             groups["bias"].append(bias)
             evidence[updated.id] = updated
             runtime = reference.evaluation_ms
             runtime_note = f" Recorded clean evaluation took {_amount(runtime)} ms." if runtime is not None else " Recorded clean evaluation time is unavailable."
             worst_note = (
-                f" Worst nonzero-stress MAE was {_amount(max(cell.scores['mae_mw'] for cell in complete))} MW."
+                f" Worst nonzero-stress MAE was {_amount(max(cell.scores['mae_mw'] for cell in complete))} {unit}."
                 if complete and len(complete) == len(stressed) else " The full stress grid is incomplete."
             )
             groups["tradeoffs"].append(_finding(f"tradeoffs:{model}", reference.model_label,
-                                                 _point_text(reference) + worst_note + runtime_note, (reference, *stressed)))
+                                                 _point_text(reference, unit) + worst_note + runtime_note, (reference, *stressed)))
     for cell in cells.values():
         if cell.interval is None:
             groups["gaps"].append(_finding(f"interval-gap:{cell.id}", f"{cell.model_label} · {cell.scenario_label}",
@@ -389,12 +391,12 @@ def investigate(
                                             (cell,), kind="unavailable"))
         elif cell.interval["coverage_deficit_pp"] > 0:
             groups["coverage"].append(_finding(f"coverage:{cell.id}", f"{cell.model_label} · {cell.scenario_label}",
-                                                _interval_text(cell), (cell,)))
+                                                _interval_text(cell, unit), (cell,)))
 
     if query.question == "intervals":
         focus = [selected] if selected.scenario_id == "clean" else [clean, selected]
         diagnosis = [_finding(f"interval-focus:{cell.id}", f"{cell.model_label} · {cell.scenario_label}",
-                              _interval_text(cell) if cell.interval else "Matching calibration or scoring evidence is unavailable.",
+                              _interval_text(cell, unit) if cell.interval else "Matching calibration or scoring evidence is unavailable.",
                               (cell,), kind="observed" if cell.interval else "unavailable") for cell in focus]
     if query.question == "vulnerability":
         if relative:
@@ -402,7 +404,7 @@ def investigate(
             peaks = [cell for change, cell in relative if change == largest]
             scope = "Largest observed relative degradation" if largest > 0 else "No increase among available relative scores"
             peers = " · ".join(f"{cell.model_label} / {cell.scenario_label}" for cell in peaks)
-            text = f"{peers}. {_point_text(peaks[0])} Compare absolute MAE separately when choosing a model."
+            text = f"{peers}. {_point_text(peaks[0], unit)} Compare absolute MAE separately when choosing a model."
             if len(relative) != len(nonzero) * len(models):
                 text += " Some scenario-model pairs have no comparable relative score."
             diagnosis = [_finding("largest-relative", scope, text, (*peaks, *assessed_nonzero))]
@@ -422,7 +424,7 @@ def investigate(
         "models": [{"id": model, "label": cells[model, "clean"].model_label} for model in models],
         "scenarios": [{"id": id, "label": cells[models[0], id].scenario_label} for id in scenarios],
         "provider_available": provider is not None, "mode": mode, "fallback": fallback,
-        "assumptions": ASSUMPTIONS, "answer": [asdict(by_id[id]) for id in raw_order],
+        "assumptions": assumptions, "answer": [asdict(by_id[id]) for id in raw_order],
         "groups": [{"id": key, "label": label, "findings": [asdict(item) for item in groups[key]]} for key, label in GROUPS.items()],
         "evidence": {id: asdict(item) for id, item in evidence.items()},
     }

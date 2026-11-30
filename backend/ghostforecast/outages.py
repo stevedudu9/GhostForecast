@@ -1,6 +1,5 @@
 import hashlib
 import json
-import math
 from collections.abc import Sequence
 from dataclasses import asdict, dataclass
 from datetime import datetime
@@ -11,6 +10,7 @@ from .diagnostics import SignedErrors, summarize_signed_errors
 from .evaluation import BaselineRun, FoldResult, ForecastPoint, evaluate_model
 from .models import ForecastAdapter
 from .scenarios import MAE_TOLERANCE_MULTIPLIER, MatchedComparison, compare_errors
+from .statistical import forward_fill_window
 
 
 class InputOutagePreset(StrEnum):
@@ -91,12 +91,12 @@ def corrupt_history(
 
     stop = len(history) - config.end_hours_before_cutoff
     start = stop - config.duration_hours
-    if start < 1 or not math.isfinite(history[start - 1]):
-        raise InsufficientOutageHistory("No valid observation before the outage window for forward fill.")
+    try:
+        corrupted = forward_fill_window(history, start, stop)
+    except ValueError as error:
+        raise InsufficientOutageHistory(str(error)) from error
 
     donor = history[start - 1]
-    corrupted = list(history)
-    corrupted[start:stop] = [donor] * config.duration_hours
     evidence = tuple(
         HistoricalInputPoint(cutoff - (len(history) - 1 - index) * HOUR, history[index], donor, index >= start)
         for index in range(start - 1, stop)

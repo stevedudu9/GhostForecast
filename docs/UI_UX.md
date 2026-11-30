@@ -36,6 +36,7 @@ Use one React workspace with five views. At 1024 CSS px and wider, put the wordm
 | **Stress test** `#stress` | Run a fixed preset and compare the clean and stressed forecasts or scoring targets. | Minimum demo |
 | **Survival matrix** `#survival` | Compare model results across the clean control and preset scenarios, then inspect a cell. | Minimum demo |
 | **Investigator** `#investigator` | Choose a benchmark question and recommendation priority. Inspect automated findings and open their matrix cells or UTC folds. | Implemented with a deterministic summary. An optional provider can prioritize verified findings. |
+| **Custom analysis** `#custom` | From Dataset in the opt-in local workspace, choose a CSV, columns and settings. Follow worker progress and inspect the custom matrix and audit. | Implemented locally behind a separate constrained API. |
 
 Expose navigation for implemented views. Within those views, show what action unlocks missing results. Keep the active dataset, run identity, and UTC context near the page heading once a result is loaded. Preserve the selected model, scenario, and fold when the user follows an evidence link or returns to the matrix. View changes put keyboard focus on the new heading. Hold one run context at a time and bind every result to its run and configuration identity.
 

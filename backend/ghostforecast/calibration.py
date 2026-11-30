@@ -4,8 +4,6 @@ import os
 from collections.abc import Sequence
 from dataclasses import dataclass, replace
 from datetime import datetime, timezone
-from fractions import Fraction
-from math import ceil, isfinite
 from pathlib import Path
 
 from pydantic import TypeAdapter, ValidationError
@@ -14,12 +12,10 @@ from .comparison import ARTIFACT_DIR, DemoModelResults, ModelExecution, _measure
 from .data import HOUR, DemoDataset, Observation
 from .evaluation import CONFIG, FINAL_ORIGINS, FoldResult, evaluate_model, model_run_id
 from .models import MODEL_ADAPTERS, ModelId
+from .statistical import ALPHA, NOMINAL_LEVEL, NOMINAL_PERCENT, residual_quantile
 
 LOGGER = logging.getLogger(__name__)
 PROTOCOL_VERSION = 1
-NOMINAL_LEVEL = Fraction(9, 10)
-ALPHA = float(1 - NOMINAL_LEVEL)
-NOMINAL_PERCENT = float(100 * NOMINAL_LEVEL)
 CALIBRATION_ORIGINS = tuple(
     datetime(2024, 10, 25, tzinfo=timezone.utc) + index * CONFIG.step_hours * HOUR for index in range(30)
 )
@@ -70,11 +66,10 @@ def calibration_run_id(dataset: DemoDataset, model: ModelId) -> str:
 
 
 def conformal_radius(residuals: Sequence[float]) -> tuple[int, float]:
-    count = len(residuals)
-    rank = ceil((count + 1) * NOMINAL_LEVEL)
-    if rank > count or any(not isfinite(error) or error < 0 for error in residuals):
-        raise CalibrationError("A finite conformal radius requires enough valid absolute residuals.")
-    return rank, sorted(residuals)[rank - 1]
+    try:
+        return residual_quantile(residuals)
+    except ValueError as error:
+        raise CalibrationError(str(error)) from error
 
 
 def calibration_history(dataset: DemoDataset) -> tuple[Observation, ...]:

@@ -1,4 +1,4 @@
-import { useEffect, useRef, useState } from "react";
+import { lazy, Suspense, useEffect, useRef, useState } from "react";
 import type { BaselineRun, ModelId } from "./api/baseline";
 import type { OutagePreset } from "./api/historicalOutage";
 import { challengerIds, fetchCleanModel, fetchOutageModel, fetchShockModel, type EvaluatedModel, type EvaluatedOutage, type EvaluatedShock, type ModelEntries } from "./api/modelComparison";
@@ -10,8 +10,10 @@ import StressTest from "./features/demo/StressTest";
 import SurvivalMatrix from "./features/demo/SurvivalMatrix";
 
 const views = ["dataset", "backtest", "stress", "survival", "investigator"] as const;
-type View = (typeof views)[number];
-const titles = { dataset: "Dataset", backtest: "Backtest", stress: "Stress test", survival: "Survival matrix", investigator: "Investigator" };
+type View = (typeof views)[number] | "custom";
+const titles = { dataset: "Dataset", backtest: "Backtest", stress: "Stress test", survival: "Survival matrix", investigator: "Investigator", custom: "Custom analysis" };
+const customEnabled = import.meta.env.VITE_GHOSTFORECAST_CUSTOM === true;
+const CustomAnalysis = customEnabled ? lazy(() => import("./features/custom/CustomAnalysis")) : null;
 
 type RunState =
   | { kind: "idle" | "loading" }
@@ -29,6 +31,7 @@ const coldFitTimeout = 15 * 60_000;
 
 function activeView(): View {
   const fragment = window.location.hash.split("?")[0];
+  if (customEnabled && fragment === "#custom") return "custom";
   return views.find((view) => fragment === `#${view}`) ?? "dataset";
 }
 
@@ -219,7 +222,9 @@ export default function App() {
       </aside>
       <main id="main-content" ref={main} tabIndex={-1} className="workspace-main">
         {view === "dataset" ? (
-          <Dataset run={run} busy={busy || challengersBusy || shockBusy} error={error} onRun={() => void runBaseline()} />
+          <Dataset run={run} busy={busy || challengersBusy || shockBusy} error={error} onRun={() => void runBaseline()} customEnabled={customEnabled} />
+        ) : view === "custom" && CustomAnalysis ? (
+          <Suspense fallback={<p role="status">Opening custom analysis…</p>}><CustomAnalysis /></Suspense>
         ) : view === "stress" ? (
           <StressTest baseline={run} result={shockResult} model={model} setModel={setModel}
             entries={activeShock?.entries} completedSeverity={activeShock?.preset}
