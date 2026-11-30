@@ -7,7 +7,7 @@ COPY frontend/package.json frontend/package-lock.json ./
 RUN npm ci --no-audit --no-fund
 COPY frontend/index.html frontend/tsconfig.json frontend/vite.config.ts ./
 COPY frontend/src/ ./src/
-RUN npm run build \
+RUN VITE_GHOSTFORECAST_DEMO_MODE=precomputed npm run build \
     && mkdir -p dist/licenses \
     && for package in react react-dom scheduler plotly.js-basic-dist-min @fontsource-variable/instrument-sans; do \
          cp "node_modules/${package}/LICENSE" "dist/licenses/${package##*/}.txt"; \

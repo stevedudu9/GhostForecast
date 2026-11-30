@@ -2,6 +2,7 @@
 
 import logging
 import os
+import re
 from contextlib import asynccontextmanager
 from dataclasses import dataclass
 from pathlib import Path
@@ -142,14 +143,23 @@ def bounded_int(name: str, default: int, minimum: int, maximum: int) -> int:
     return result
 
 
+def configured_hosts() -> tuple[str, ...]:
+    hosts = [name.strip() for name in os.environ.get(
+        "GHOSTFORECAST_ALLOWED_HOSTS", "localhost,127.0.0.1",
+    ).split(",") if name.strip()]
+    render_host = os.environ.get("RENDER_EXTERNAL_HOSTNAME", "").strip()
+    if render_host:
+        if not re.fullmatch(r"[a-z0-9](?:[a-z0-9-]{0,61}[a-z0-9])?\.onrender\.com", render_host):
+            raise ValueError("RENDER_EXTERNAL_HOSTNAME must be the assigned onrender.com hostname.")
+        hosts.append(render_host)
+    return tuple(dict.fromkeys(hosts))
+
+
 def main() -> None:
     settings = Settings(
         bundle=Path(os.environ.get("GHOSTFORECAST_BUNDLE_DIR", "/app/bundle")),
         static=Path(os.environ.get("GHOSTFORECAST_STATIC_DIR", "/app/static")),
-        allowed_hosts=tuple(
-            name.strip() for name in os.environ.get("GHOSTFORECAST_ALLOWED_HOSTS", "localhost,127.0.0.1").split(",")
-            if name.strip()
-        ),
+        allowed_hosts=configured_hosts(),
         hsts=os.environ.get("GHOSTFORECAST_HSTS") == "1",
     )
     uvicorn.run(

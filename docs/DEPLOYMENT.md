@@ -4,7 +4,7 @@ The production image serves the compiled React application and the existing demo
 
 ## Prepare or obtain the release bundle
 
-From a fresh checkout, place the approved archive at `release/demo-v1.zip` and its separately verified checksum at `release/demo-v1.sha256`. This is sufficient to build a demo image. The release directory is ignored by Git.
+A fresh checkout includes the verified `release/demo-v1.zip` and its checksum at `release/demo-v1.sha256`. These are the only tracked release files. The Render Blueprint pins the approved digest as a public Docker build argument. The remote build gets the archive directly from Git, with no release upload, Git LFS, external data download or benchmark fit.
 
 To recreate the bundle from the frozen benchmark environment, first prepare the fixture and all three sets of records. The pinned original download is listed in the [dataset provenance](../data/demo/electricity_isne_hourly_v1.json). If EIA replaces the upstream file with a newer revision, the preparation command stops on the checksum mismatch. Use the prepared CSV in the verified release archive or obtain the exact original revision. EIA data attribution is included with the fixture. The project MIT license and third-party notices are separate from the source data attribution. [EIA reuse policy](https://www.eia.gov/about/copyrights_reuse.php)
 
@@ -21,7 +21,7 @@ curl.exe --fail --location 'https://www.eia.gov/electricity/gridmonitor/sixMonth
 .\.venv\Scripts\python.exe -m scripts.prepare_release
 ```
 
-The benchmark and calibration commands can fit missing local records and take several minutes. The packaging command requires completed artifacts and uses the existing evaluators to prepare deterministic responses without model fitting. Each member carries a SHA-256 and length in the manifest. Record identities, dependency versions, dataset provenance and statistical protocol versions are recorded. Recorded fit times and saved outage scoring times stay with their artifacts. New packaging-time or request-time timings for derived responses are omitted. Keep the archive checksum in a trusted release channel independently of the ZIP. Identical saved inputs and the same preparation environment reproduce the ZIP digest. A new fit in a different numerical environment may produce different forecasts or timing measurements. Use the approved archive to reproduce the published run.
+The benchmark and calibration commands can fit missing local records and take several minutes. The packaging command requires completed artifacts and uses the existing evaluators to prepare deterministic responses without model fitting. Each member carries a SHA-256 and length in the manifest. Record identities, dependency versions, dataset provenance and statistical protocol versions are recorded. Recorded fit times and saved outage scoring times stay with their artifacts. New packaging-time or request-time timings for derived responses are omitted. Review the manifest and new archive digest before intentionally updating the tracked ZIP, checksum and Blueprint together. Identical saved inputs and the same preparation environment reproduce the ZIP digest. A fit in a different numerical environment may produce different forecasts or timing measurements. Use the approved archive to reproduce the published run.
 
 ## Build and run locally
 
@@ -37,6 +37,28 @@ docker compose down
 
 Open [the local demo](http://127.0.0.1:8080) while the container is running. Use `docker compose build --no-cache` to repeat the clean image check. The Vite and FastAPI development commands in the [README](../README.md) remain available for scientific changes.
 
+## Deploy on Render Free
+
+1. **Publish the reviewed branch.** In GitHub, create an empty public repository under the account or organization that will own GhostForecast. Leave the GitHub README, license and ignore-file initialization options off because the local repository already contains these. From the GhostForecast root, verify the two release files are tracked, replace `OWNER` below with the intended GitHub owner, and push `main` once publication is approved. Use GitHub authentication through your existing credential manager or browser. [GitHub instructions for publishing existing local code](https://docs.github.com/en/migrations/importing-source-code/using-the-command-line-to-import-source-code/adding-locally-hosted-code-to-github)
+
+   ```powershell
+   git status --short
+   git ls-files --error-unmatch release/demo-v1.zip release/demo-v1.sha256
+   git log -1 --oneline
+   git remote add origin https://github.com/OWNER/GhostForecast.git
+   git push -u origin main
+   ```
+
+2. **Open a Blueprint.** In the Render Dashboard, connect GitHub and grant access to the GhostForecast repository. Select **New → Blueprint**, pick the repository and `main`, and use the root `render.yaml`. Review the preview before applying it. It should show one new Docker web service named `ghostforecast-demo` on **Free**, with no database, disk, or paid resource. If that service name identifies an existing service in the workspace, give the new demo a distinct name before applying. Review included build and bandwidth usage. For a zero-spend setup, use a workspace without a payment method so Render stops or suspends usage when applicable limits are reached. [Blueprint settings](https://render.com/docs/blueprint-spec) · [Free usage limits](https://render.com/docs/free)
+
+3. **Deploy the selected commit.** Apply the Blueprint only after confirming the Free preview. Render passes `DEMO_BUNDLE_SHA256` from the Blueprint to Docker as a build argument. Expect the build log to report 24 verified records and 101 API responses. The service listens on `0.0.0.0:10000` and passes the HTTP probe at `/api/health`. The app adds the exact platform-provided `RENDER_EXTERNAL_HOSTNAME` to its host allowlist. Auto-deploy is off. To release an updated verified commit later, deploy it explicitly from the service's dashboard and sync any changed Blueprint settings. [Docker build variables](https://render.com/docs/docker#environment-variable-translation) · [Render default environment variables](https://render.com/docs/environment-variables) · [HTTP health checks](https://render.com/docs/health-checks)
+
+4. **Verify the public demo.** Use the HTTPS hostname shown by Render. Open `/api/health` and confirm `{"status":"ok"}`. Open Dataset, choose **Run baseline**, then inspect Backtest, a stress scenario, the Survival Matrix, and an interval detail. Render Free can sleep after 15 minutes without inbound traffic, and the first request after sleep can take about a minute. Treat the Free service as a public demo and verify the warm app before a live walkthrough. [Render Free behavior](https://render.com/docs/free)
+
+### Public demo scope
+
+The hosted app replays saved forecasts and scores for one pinned EIA dataset. **Run baseline** and **Run stress test** retrieve precomputed records from the image. Live analysis of custom datasets is a future feature with a separate execution path. The research environment continues to support rebuilding the frozen benchmark locally.
+
 ## Hosted settings
 
 Build the same image from the approved bundle digest. Configure a single instance, a health probe at `/api/health` and a TLS-terminating provider or reverse proxy. The image uses the provider's `PORT` if supplied. Set `GHOSTFORECAST_ALLOWED_HOSTS` to the exact public hostnames and the hostname used by the provider's health probes. The built-in Docker probe connects on loopback with the first allowed host. Set `GHOSTFORECAST_HSTS=1` once the public host serves HTTPS consistently. Set any per-client or burst rate limit at the public edge. Use the image's existing non-root user and a read-only filesystem where the provider supports it.
@@ -47,6 +69,7 @@ Build the same image from the approved bundle digest. Configure a single instanc
 | `PORT` | `8080` inside the image |
 | `GHOSTFORECAST_BIND_HOST` | `0.0.0.0` inside the image |
 | `GHOSTFORECAST_ALLOWED_HOSTS` | `localhost,127.0.0.1`. Use explicit public hostnames and omit ports |
+| `RENDER_EXTERNAL_HOSTNAME` | Supplied by Render and added as a single allowed hostname |
 | `GHOSTFORECAST_HSTS` | `0`. Set to `1` behind verified HTTPS |
 | `GHOSTFORECAST_CONCURRENCY` | `32` connections or tasks. Accepts 4–256 |
 | `GHOSTFORECAST_HOST_PORT` | Compose publishes `8080` on loopback |

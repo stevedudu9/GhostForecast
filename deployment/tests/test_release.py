@@ -5,7 +5,7 @@ from starlette.testclient import TestClient
 from deployment.bundle import (
     MANIFEST, BundleError, json_bytes, parse_object, response_name, routes, sha256, unpack, verify_directory, write_zip,
 )
-from deployment.serve import Settings, create_app
+from deployment.serve import Settings, configured_hosts, create_app
 from ghostforecast import api, calibration, comparison
 from ghostforecast.data import DEMO_DIRECTORY
 from scripts.prepare_release import build_payloads
@@ -102,6 +102,20 @@ def test_production_limits_and_security_headers(extracted, static):
         assert client.get("/api/v1/demo/outcome-shock?severity_percent=7").status_code == 422
         assert client.get("/api/v1/demo/outcome-shock?severity_percent=10&severity_percent=10").status_code == 422
         assert client.head("/api/v1/demo/survival").content == b""
+
+
+def test_render_hostname_is_admitted_for_http_health_checks(extracted, static, monkeypatch):
+    monkeypatch.setenv("RENDER_EXTERNAL_HOSTNAME", "ghostforecast-test.onrender.com")
+    monkeypatch.delenv("GHOSTFORECAST_ALLOWED_HOSTS", raising=False)
+    settings = Settings(extracted, static, configured_hosts(), hsts=True)
+    assert settings.allowed_hosts == ("localhost", "127.0.0.1", "ghostforecast-test.onrender.com")
+    with TestClient(create_app(settings), base_url="https://ghostforecast-test.onrender.com") as client:
+        assert client.get("/api/health").status_code == 200
+        assert client.get("/api/health", headers={"Host": "another-demo.onrender.com"}).status_code == 400
+
+    monkeypatch.setenv("RENDER_EXTERNAL_HOSTNAME", "https://ghostforecast-test.onrender.com")
+    with pytest.raises(ValueError, match="assigned onrender.com hostname"):
+        configured_hosts()
 
 
 def without_clock_fields(value):

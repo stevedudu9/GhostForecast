@@ -2,6 +2,7 @@ import type { BaselineRun } from "../../api/baseline";
 import { dateUtc } from "./format";
 
 const eiaDocumentation = "https://www.eia.gov/electricity/930-content/about.html";
+const precomputedDemo = import.meta.env.VITE_GHOSTFORECAST_DEMO_MODE === "precomputed";
 
 export default function Dataset({ run, busy, error, onRun }: {
   run: BaselineRun | null;
@@ -28,6 +29,7 @@ export default function Dataset({ run, busy, error, onRun }: {
           <div><dt>Data vintage</dt><dd>{run ? dateUtc(run.dataset.retrieved_at) : "Verified when the run loads"}</dd></div>
         </dl>
         <p className="run-note">Retrospective snapshot with an assumed one-hour publication lag. EIA may have revised values after their original publication.</p>
+        {precomputedDemo && <p className="run-note"><strong>Precomputed demo.</strong> Run baseline opens saved results for this fixed dataset. Live custom-dataset analysis is a future feature.</p>}
         {run && <p className="checksum"><span>Fixture SHA-256</span> <code>{run.dataset.sha256}</code></p>}
         {error && (
           <div className="error-panel" role="alert">

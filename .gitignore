@@ -36,7 +36,9 @@ coverage/
 /data/demo/*.parquet
 /data/demo/*.tmp
 /artifacts/
-/release/
+/release/*
+!/release/demo-v1.zip
+!/release/demo-v1.sha256
 *.log
 
 # Editor and OS files
