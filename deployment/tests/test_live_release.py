@@ -31,14 +31,15 @@ def live_settings(tmp_path_factory):
     return Settings(bundle, static, ("127.0.0.1",))
 
 
-def await_status(client, identifier):
+def await_status(client, identifier, *, timeout):
     headers = {"Authorization": f"Bearer {identifier}"}
-    until = monotonic() + 8
+    until = monotonic() + timeout
     while monotonic() < until:
         response = client.get(f"{CUSTOM_PREFIX}/job", headers=headers)
         assert response.status_code == 200
-        if response.json()["status"] not in ("running", "cancelling"):
-            return response.json()
+        status = response.json()
+        if status["status"] not in ("running", "cancelling"):
+            return status
         sleep(0.05)
     pytest.fail("The job did not reach a terminal state")
 
@@ -99,7 +100,9 @@ def test_abrupt_worker_exits_do_not_hold_the_single_execution_slot(live_settings
         for _ in range(4):
             submitted = client.post(path, json=PAYLOAD, headers=HEADERS)
             assert submitted.status_code == 202
-            assert await_status(client, submitted.json()["token"])["code"] == "WORKER_EXIT"
+            # Windows uses spawn. Let the app's configured deadline govern slow process startup.
+            result = await_status(client, submitted.json()["token"], timeout=jobs.timeout + 5)
+            assert (result["status"], result.get("code")) == ("failed", "WORKER_EXIT")
             assert jobs.active is None
         assert client.post(path, json=PAYLOAD, headers=HEADERS).status_code == 429
         excluded = client.get(path, headers={"Authorization": "Bearer " + "x" * 43})

@@ -75,7 +75,9 @@ The maximum live run used 4,096 hourly rows, a 24-hour horizon, 12 calibration f
 
 Neither profile recorded an out-of-memory event. Under the full profile, a six-way submission burst admitted one worker and rejected the other five. Two stalled upload bodies occupied the upload slots and timed out while the demo remained responsive. Cancellation and deliberate worker termination released the execution slot. Repeated uploads reproduced the same statistical results. A canary in synthetic uploaded data and job capabilities stayed out of container logs. The container had no writable mounts or workload filesystem changes, and the frozen baseline response hash matched before and after the load. The integration suite also compared all 101 saved responses byte for byte.
 
-Render Free's published allocation is 0.1 CPU and 512 MB. Keep `render.yaml` on the default demo-only target. The CPU-limited test timed out twice, so the combined build is ready for the tested Docker profile only. Future external hosting needs approval and verification of sustained CPU capacity, ingress limits and logging policy. [Render compute plans](https://render.com/docs/compute-plans) · [Render Free behavior](https://render.com/docs/free)
+The 1 December 2026 recheck completed the same one-CPU workload in 9.06 seconds with 8.94 CPU-seconds, 267.42 MiB peak memory, and 51 successful demo requests. Demo median and p95 latency were 31 and 578 ms. The Free-equivalent recheck answered `/api/health` directly, but Docker's health probe and the verifier's first baseline request timed out before a live job could be submitted.
+
+Render Free's published allocation is 0.1 CPU and 512 MB. Keep `render.yaml` on the default demo-only target. Two earlier CPU-limited runs reached the live worker deadline. The combined build is verified for the tested one-CPU Docker profile. Future external hosting needs approval and verification of sustained CPU capacity, ingress limits and logging policy. [Render compute plans](https://render.com/docs/compute-plans) · [Render Free behavior](https://render.com/docs/free)
 
 ### Demo-only rollback
 
