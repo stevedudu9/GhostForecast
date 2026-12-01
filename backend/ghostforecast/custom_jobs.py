@@ -7,7 +7,7 @@ from multiprocessing.connection import Connection
 from threading import Lock, Thread, Timer
 from time import monotonic
 
-from .custom_analysis import analyze
+from .custom_analysis import analyze, analyze_exploration
 from .custom_input import CustomConfig, InputError
 
 
@@ -16,11 +16,13 @@ RESULT_TTL = 300.0
 RESULT_SLOTS = 4
 
 
-def run_worker(sender: Connection, csv: str, config: CustomConfig) -> None:
+def run_worker(sender: Connection, csv: str, config: CustomConfig, exploration: tuple[dict, dict] | None = None) -> None:
     with sender:
         try:
-            result = analyze(csv, config, lambda stage, completed, total: sender.send(
-                ("running", {"stage": stage, "completed": completed, "total": total})))
+            def progress(stage, completed, total):
+                sender.send(("running", {"stage": stage, "completed": completed, "total": total}))
+
+            result = analyze_exploration(csv, config, progress, *exploration) if exploration else analyze(csv, config, progress)
             sender.send(("ready", {"result": result}))
         except InputError as error:
             sender.send(("failed", {"message": str(error), "code": "INVALID_DATA"}))
@@ -60,7 +62,7 @@ class CustomJobs:
         with self.lock:
             self._expire()
 
-    def start(self, csv: str, config: CustomConfig) -> str:
+    def start(self, csv: str | None, config: CustomConfig, *, exploration: tuple[dict, dict] | None = None) -> str:
         with self.lock:
             self._expire()
             if self.active is not None:
@@ -69,7 +71,8 @@ class CustomJobs:
                 raise CapacityError("The temporary result slots are full. Clear a finished result or wait for it to expire.")
             token = secrets.token_urlsafe(32)
             reader, sender = self.context.Pipe(duplex=False)
-            process = self.context.Process(target=self.worker, args=(sender, csv, config), daemon=True)
+            args = (sender, csv, config, exploration) if exploration else (sender, csv, config)
+            process = self.context.Process(target=self.worker, args=args, daemon=True)
             try:
                 process.start()
             except Exception:

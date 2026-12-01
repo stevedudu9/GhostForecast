@@ -10,11 +10,13 @@ from .investigator import PATH, InvalidInvestigation, investigate, parse_investi
 from .models import ModelId
 from .outages import InputOutagePreset
 from .scenarios import OutcomeShockRun, OutcomeShockSeverity, run_outcome_shock
+from .scenario_http import DEMO_PATHS, SavedScenarioAPI
 from .survival import SCENARIO_BY_ID, CellEvidence, SurvivalMatrix, build_survival_matrix, survival_evidence, survival_intervals
 
 app = FastAPI(title="GhostForecast")
 model_results = DemoModelResults()
 calibration_results = CalibrationResults()
+saved_scenarios = SavedScenarioAPI()
 
 
 @app.get("/api/health")
@@ -92,3 +94,18 @@ def demo_investigator(request: Request) -> dict:
         return jsonable_encoder(survival_evidence(dataset, model_results, ModelId(model), SCENARIO_BY_ID[scenario]))
 
     return investigate(matrix, load_cell, query, getattr(request.app.state, "investigator_provider", None))
+
+
+@app.post(DEMO_PATHS[0])
+@app.post(DEMO_PATHS[1])
+async def demo_exploration(request: Request):
+    def matrix_loader() -> dict:
+        return jsonable_encoder(demo_survival_matrix())
+
+    def load_cell(path: str) -> dict:
+        parts = path.split("/")
+        model = ModelId(parts[5])
+        result = demo_survival_intervals(model, "clean") if parts[-1] == "intervals" else demo_survival_evidence(model, "clean")
+        return jsonable_encoder(result)
+
+    return await saved_scenarios.handle(request, matrix_loader, load_cell)

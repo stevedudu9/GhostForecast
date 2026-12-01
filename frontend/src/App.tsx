@@ -10,10 +10,11 @@ import StressTest from "./features/demo/StressTest";
 import SurvivalMatrix from "./features/demo/SurvivalMatrix";
 
 const views = ["dataset", "backtest", "stress", "survival", "investigator"] as const;
-type View = (typeof views)[number] | "custom";
-const titles = { dataset: "Dataset", backtest: "Backtest", stress: "Stress test", survival: "Survival matrix", investigator: "Investigator", custom: "Custom analysis" };
+type View = (typeof views)[number] | "custom" | "explore";
+const titles = { dataset: "Dataset", backtest: "Backtest", stress: "Stress test", survival: "Survival matrix", investigator: "Investigator", custom: "Custom analysis", explore: "Scenario explorer" };
 const customEnabled = import.meta.env.VITE_GHOSTFORECAST_CUSTOM === true;
 const CustomAnalysis = customEnabled ? lazy(() => import("./features/custom/CustomAnalysis")) : null;
+const ExplorationWorkspace = lazy(() => import("./features/custom/ExplorationWorkspace"));
 
 type RunState =
   | { kind: "idle" | "loading" }
@@ -32,6 +33,7 @@ const coldFitTimeout = 15 * 60_000;
 function activeView(): View {
   const fragment = window.location.hash.split("?")[0];
   if (customEnabled && fragment === "#custom") return "custom";
+  if (fragment === "#explore") return "explore";
   return views.find((view) => fragment === `#${view}`) ?? "dataset";
 }
 
@@ -221,10 +223,16 @@ export default function App() {
         </nav>
       </aside>
       <main id="main-content" ref={main} tabIndex={-1} className="workspace-main">
+        {(view === "stress" || view === "survival" || view === "investigator") && <p className="exploration-entry"><a href="#explore">Explore a custom scenario</a></p>}
         {view === "dataset" ? (
           <Dataset run={run} busy={busy || challengersBusy || shockBusy} error={error} onRun={() => void runBaseline()} customEnabled={customEnabled} />
         ) : view === "custom" && CustomAnalysis ? (
           <Suspense fallback={<p role="status">Opening custom analysis…</p>}><CustomAnalysis /></Suspense>
+        ) : view === "explore" ? (
+          <>
+            <header className="screen-heading"><h1 tabIndex={-1}>Scenario explorer</h1><p>Rescore the saved electricity forecasts with a user-defined outcome shock.</p></header>
+            <Suspense fallback={<p role="status">Opening scenario explorer…</p>}><ExplorationWorkspace /></Suspense>
+          </>
         ) : view === "stress" ? (
           <StressTest baseline={run} result={shockResult} model={model} setModel={setModel}
             entries={activeShock?.entries} completedSeverity={activeShock?.preset}

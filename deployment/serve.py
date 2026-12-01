@@ -9,6 +9,7 @@ from pathlib import Path
 
 import uvicorn
 from starlette.applications import Starlette
+from starlette.exceptions import HTTPException
 from starlette.middleware import Middleware
 from starlette.middleware.base import BaseHTTPMiddleware
 from starlette.middleware.gzip import GZipMiddleware
@@ -19,6 +20,8 @@ from starlette.routing import Mount, Route
 from starlette.staticfiles import StaticFiles
 
 from ghostforecast.investigator import PATH, ExplanationProvider, InvalidInvestigation, investigate, parse_investigation
+from ghostforecast.scenario_compiler import ScenarioProvider
+from ghostforecast.scenario_http import DEMO_PATHS, SavedScenarioAPI
 
 from .bundle import MODELS, SCENARIOS, BundleError, parse_object, response_name, routes, verify_directory
 
@@ -41,6 +44,8 @@ CUSTOM_ROUTES = {
     f"{CUSTOM_PREFIX}/capabilities": ["GET"],
     f"{CUSTOM_PREFIX}/columns": ["POST"],
     f"{CUSTOM_PREFIX}/job": ["GET", "POST", "DELETE"],
+    f"{CUSTOM_PREFIX}/exploration/preview": ["POST"],
+    f"{CUSTOM_PREFIX}/exploration/run": ["POST"],
 }
 
 
@@ -58,9 +63,11 @@ def error(status: int, code: str, message: str) -> JSONResponse:
 
 def create_app(
     settings: Settings, *, investigator_provider: ExplanationProvider | None = None, custom_app: Starlette | None = None,
+    scenario_provider: ScenarioProvider | None = None,
 ) -> Starlette:
     if not settings.allowed_hosts or any("*" in host or "/" in host or ":" in host for host in settings.allowed_hosts):
         raise ValueError("Set GHOSTFORECAST_ALLOWED_HOSTS to an explicit comma-separated list of hostnames without ports.")
+    scenarios = SavedScenarioAPI(provider=scenario_provider, production=True, https=settings.hsts)
 
     @asynccontextmanager
     async def lifespan(app):
@@ -79,6 +86,12 @@ def create_app(
 
     async def health(request: Request):
         return JSONResponse({"status": "ok"})
+
+    async def explore(request: Request):
+        try:
+            return await scenarios.handle(request, lambda: request.app.state.investigator_matrix, read_saved)
+        except HTTPException as exc:
+            return error(exc.status_code, "SCENARIO_REQUEST", exc.detail)
 
     def investigator(request: Request):
         try:
@@ -126,6 +139,7 @@ def create_app(
         routes=[
             Route("/api/health", health, methods=METHODS),
             Route(PATH, investigator, methods=METHODS),
+            *(Route(path, explore, methods=["POST"]) for path in DEMO_PATHS),
             *([Mount(CUSTOM_PREFIX, app=custom_app)] if custom_app is not None else []),
             Route("/api", demo, methods=METHODS),
             Route("/api/{remaining:path}", demo, methods=METHODS),
@@ -143,7 +157,7 @@ def create_app(
         raw_path = request.scope.get("raw_path", b"")
         query = request.scope["query_string"]
         body_size = request.headers.get("content-length", "0")
-        methods = CUSTOM_ROUTES.get(request.url.path, METHODS) if custom_app is not None else METHODS
+        methods = ["POST"] if request.url.path in DEMO_PATHS else CUSTOM_ROUTES.get(request.url.path, METHODS) if custom_app is not None else METHODS
         if request.method not in methods:
             message = "The demo accepts GET and HEAD." if methods is METHODS else "This custom endpoint does not accept that method."
             response = error(405, "METHOD_NOT_ALLOWED", message)

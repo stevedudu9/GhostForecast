@@ -26,7 +26,7 @@ def interval_components(forecast: float, radius: float, target: float) -> tuple[
     return lower, upper, lower <= target <= upper, width, width + (2 / ALPHA) * distance
 
 
-def increased_target(target: float, severity_percent: int) -> float:
+def increased_target(target: float, severity_percent: float) -> float:
     return target * (100 + severity_percent) / 100
 
 

@@ -4,6 +4,8 @@ GhostForecast should feel like a research lab instrument. The forecast plot and 
 
 This plan follows the [PRD](PRD.md), [architecture](ARCHITECTURE.md), [statistical methods](STATISTICAL_METHODS.md), and [roadmap](ROADMAP.md). The [design system](DESIGN_SYSTEM.md) specifies the shared tokens, components, and accessibility requirements. Kiro is the primary implementation agent. The [statistical review](#statistical-specification-review) identifies decisions to resolve before implementing the relevant milestone.
 
+The [Scenario explorer](SCENARIO_EXPLORER.md) pairs an editable instruction with a structured confirmation panel before showing separate matrix and audit evidence.
+
 ## Visual references
 
 | Reference | Visual direction to carry forward |

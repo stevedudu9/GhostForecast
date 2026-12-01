@@ -5,6 +5,7 @@ from urllib.parse import urlsplit
 
 from ghostforecast.custom_api import create_app as create_custom_app
 from ghostforecast.custom_jobs import CustomJobs
+from ghostforecast.scenario_compiler import ScenarioProvider
 
 from .serve import Settings, bounded_int, configured_settings, create_app, run_server
 
@@ -24,11 +25,12 @@ def validate_origin(origin: str, hosts: tuple[str, ...]) -> str:
     return origin
 
 
-def create_live_app(settings: Settings, origin: str, *, jobs: CustomJobs | None = None):
+def create_live_app(settings: Settings, origin: str, *, jobs: CustomJobs | None = None,
+                    scenario_provider: ScenarioProvider | None = None):
     origin = validate_origin(origin, settings.allowed_hosts)
     custom = create_custom_app(jobs, prefix="", allowed_hosts=settings.allowed_hosts, allowed_origins={origin},
-                               require_mutation_origin=True)
-    return create_app(settings, custom_app=custom)
+                               require_mutation_origin=True, scenario_provider=scenario_provider)
+    return create_app(settings, custom_app=custom, scenario_provider=scenario_provider)
 
 
 def main() -> None:

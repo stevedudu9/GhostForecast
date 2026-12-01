@@ -129,7 +129,7 @@ Build the same image from the approved bundle digest. Configure a single instanc
 | `GHOSTFORECAST_HOST_PORT` | Compose publishes `8080` on loopback |
 | `GHOSTFORECAST_MEMORY_LIMIT`, `GHOSTFORECAST_CPUS` | Compose limits of `384m` and `1.0` |
 
-The demo-only server accepts GET and HEAD, rejects request bodies and URLs longer than 512 bytes, and accepts only the existing preset values. Both targets use Uvicorn with bounded concurrency, a five-second keep-alive and a 16 KiB incomplete HTTP event limit, and ignore forwarded headers. Successful fingerprinted assets are cached. HTML, the API and errors use `no-store`. Both targets set content security, framing and referrer headers. Neither launch path requires a database, writable artifact mount, runtime credentials, or package downloads.
+The stored benchmark routes accept GET and HEAD and accept only the existing preset values. The demo-only server also accepts same-origin POST for the two scenario endpoints. Each scenario request is capped at 4 KiB, and scoring runs against the verified archive without model-fitting packages. The live profile additionally supports exploratory outage refits with the existing custom job limits. The URL limit is 512 bytes. Both targets use Uvicorn with bounded concurrency, a five-second keep-alive and a 16 KiB incomplete HTTP event limit, and ignore forwarded headers. Successful fingerprinted assets are cached. HTML, API responses and errors use `no-store`. Both targets set content security, framing and referrer headers. Neither launch path requires a database, writable artifact mount, runtime credentials, or package downloads. [Scenario endpoint details](SCENARIO_EXPLORER.md)
 
 ## Low-cost hosting assessment
 

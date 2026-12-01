@@ -1,4 +1,5 @@
 import type { InvestigationFinding } from "./investigator";
+import type { ExplorationReport } from "./exploration";
 
 export const customLimit = 393_216;
 
@@ -22,10 +23,11 @@ export type Scenario = { id: string; label: string; family: "clean" | "outcome_s
 type CellIdentity = { model: string; scenario: string; score_count: number; evaluation_ms: number | null };
 export type Cell = CellIdentity & (
   { status: "ready"; run_id: string; mae: number; clean_mae: number; signed_error: number; degradation_percent: number | null;
-    within_tolerance: boolean | null; interval: Interval | null; folds: Fold[] }
+    within_tolerance: boolean | null; interval: Interval | null; folds: Fold[]; affected_count?: number }
   | { status: "unavailable"; reason: string; failed_issue_at: string | null }
 );
 export type CustomResult = {
+  analysis_id: string;
   protocol: string; dataset_sha256: string; config: Config; rows: number; first_at: string; last_at: string;
   nominal_percent: number; tolerance_percent: number; models: Record<string, string>; scenarios: Scenario[];
   cells: Cell[]; final_issues: string[]; calibration_issues: string[]; last_calibration_target_at: string;
@@ -36,7 +38,7 @@ export type CustomResult = {
 
 export type Job = { status: "running"; stage: string; completed: number; total: number }
   | { status: "cancelling"; stage: string }
-  | { status: "ready"; result: CustomResult }
+  | { status: "ready"; result: CustomResult | ExplorationReport }
   | { status: "cancelled" | "failed" | "timed_out"; message: string }
   | { status: "discarded" };
 

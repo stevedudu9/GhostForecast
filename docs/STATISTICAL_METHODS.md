@@ -2,6 +2,8 @@
 
 This document specifies the frozen electricity benchmark. [Local custom analysis](CUSTOM_ANALYSIS.md#statistical-protocol) defines the separate hourly protocol for uploads.
 
+User-defined experiments keep the clean reference and calibration fixed. Outcome shocks reuse clean forecasts. Live historical outages refit using the same origin cutoffs and score against the original observations. [Scenario explorer protocol](SCENARIO_EXPLORER.md#statistical-rules)
+
 ## Data availability and origins
 
 Use one validated hourly electricity series in UTC. Denote the daily issue time by `c` and a forecast lead by `h = 1,…,24`. The backtest models a fixed one-hour publication lag. At `c`, train and construct features from records with `timestamp_utc ≤ c − 1h`. Score against the observed hour endings at `c + h`. An adapter forecasting from the last available observation therefore forecasts steps 1–25 and retains steps 2–25 for the requested leads. The hour ending at `c` is outside both training and scoring for that fold.

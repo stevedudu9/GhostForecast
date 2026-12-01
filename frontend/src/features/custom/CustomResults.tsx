@@ -1,5 +1,6 @@
 import { useEffect, useRef, useState, type RefObject } from "react";
 import type { Cell, CustomResult, Scenario } from "../../api/custom";
+import type { ExplorationReport } from "../../api/exploration";
 import { duration } from "../demo/ModelComparison";
 import { metric, number, signedMetric, timeUtc } from "../demo/format";
 
@@ -13,6 +14,7 @@ const metrics = {
 type Metric = keyof typeof metrics;
 const families = { clean: "Reference", outcome_shock: "Simulated outcome shock", historical_outage: "Historical input outage" };
 const exact = new Intl.NumberFormat("en", { maximumSignificantDigits: 12 });
+type EvidenceReport = Pick<ExplorationReport, "unit" | "scenarios" | "cells" | "calibration" | "models" | "nominal_percent" | "tolerance_percent" | "audit">;
 
 function valueFor(cell: Cell, name: Metric): number | null {
   if (cell.status === "unavailable") return null;
@@ -32,17 +34,17 @@ function cellValue(value: number | null, name: Metric, unit: string) {
   return `${name === "signed" ? signedMetric(value) : metric(value)} ${unit}`;
 }
 
-function CellEvidence({ cell, scenario, result, onClose, heading }: {
-  cell: Cell; scenario: Scenario; result: CustomResult; onClose: () => void; heading: RefObject<HTMLHeadingElement | null>;
+function CellEvidence({ cell, scenario, result, onClose, heading, id }: {
+  cell: Cell; scenario: Scenario; result: EvidenceReport; onClose: () => void; heading: RefObject<HTMLHeadingElement | null>; id: string;
 }) {
   const [selectedFold, setSelectedFold] = useState(0);
-  const unit = result.config.unit;
+  const unit = result.unit;
   const calibration = result.calibration[cell.model];
   const label = result.models[cell.model];
   const fold = cell.status === "ready" ? cell.folds[selectedFold] : null;
 
-  return <section className="panel custom-panel" id="custom-evidence" aria-labelledby="custom-evidence-heading">
-    <div className="custom-row"><div><h3 tabIndex={-1} id="custom-evidence-heading" ref={heading}>{label} evidence</h3>
+  return <section className="panel custom-panel" aria-labelledby={`${id}-evidence-heading`}>
+    <div className="custom-row"><div><h3 tabIndex={-1} id={`${id}-evidence-heading`} ref={heading}>{label} evidence</h3>
       <p className="secondary">{families[scenario.family]} · {scenario.label}</p></div>
       <button type="button" className="button" onClick={onClose}>Close evidence</button>
     </div>
@@ -59,12 +61,13 @@ function CellEvidence({ cell, scenario, result, onClose, heading }: {
       </dl>
       {cell.interval ? <p>Nominal {result.nominal_percent}% per lead. Coverage {metric(cell.interval.coverage_percent)}%
         {` (${cell.interval.covered_count} of ${cell.interval.score_count}) · shortfall ${metric(cell.interval.coverage_deficit_pp)} pp · mean width ${metric(cell.interval.mean_width)} ${unit} · mean Winkler ${metric(cell.interval.mean_winkler)} ${unit}.`}
-        {` Calibration used ${calibration.residual_count} earlier residuals with rank ${calibration.rank} per lead.`}</p>
+        {` Calibration used ${calibration.residual_count} earlier residuals${calibration.rank !== null ? ` with rank ${calibration.rank} per lead` : ""}.`}</p>
         : <p role="status">Prediction intervals unavailable.{calibration.failed_issue_at && ` Calibration stopped at ${timeUtc(calibration.failed_issue_at)} UTC.`}</p>}
       {scenario.family === "outcome_shock" && <p className="secondary">The scoring target changes on affected leads. The clean forecast and bounds are reused.</p>}
       {scenario.family === "historical_outage" && <p className="secondary">The forecast uses simulated missing inputs with forward fill from the previous observation. Scoring uses the original targets.</p>}
-      <div className="custom-field custom-fold"><label htmlFor="custom-fold">Fold issue (UTC)</label>
-        <select id="custom-fold" value={selectedFold} onChange={(event) => setSelectedFold(Number(event.target.value))}>
+      {cell.affected_count !== undefined && <p>{number(cell.affected_count)} {scenario.family === "historical_outage" ? "masked input rows across folds" : "changed scoring targets"}.</p>}
+      <div className="custom-field custom-fold"><label htmlFor={`${id}-fold`}>Fold issue (UTC)</label>
+        <select id={`${id}-fold`} value={selectedFold} onChange={(event) => setSelectedFold(Number(event.target.value))}>
           {cell.folds.map((item, index) => <option key={item.issue_at} value={index}>{timeUtc(item.issue_at)} UTC</option>)}
         </select></div>
       {fold && <><p className="secondary">Cutoff {timeUtc(fold.cutoff_at)} UTC · Fold MAE {metric(fold.mae)} {unit}</p>
@@ -86,14 +89,30 @@ function CellEvidence({ cell, scenario, result, onClose, heading }: {
 }
 
 export default function CustomResults({ result, heading }: { result: CustomResult; heading: RefObject<HTMLHeadingElement | null> }) {
+  const expected = result.config.horizon * result.config.evaluation_folds;
+  return <div className="custom-results">
+    <section className="panel custom-panel" aria-labelledby="custom-result-heading">
+      <h2 tabIndex={-1} ref={heading} id="custom-result-heading">Custom analysis results</h2>
+      <p>{number(result.rows)} hourly rows · {result.config.unit} · {result.protocol}</p>
+      <p className="secondary">Calibration issues {timeUtc(result.calibration_issues[0])} – {timeUtc(result.calibration_issues.at(-1)!)} UTC.
+        {` Last calibration target ${timeUtc(result.last_calibration_target_at)} UTC.`}</p>
+      <p className="secondary">Final issues {timeUtc(result.final_issues[0])} – {timeUtc(result.final_issues.at(-1)!)} UTC.
+        {` A complete cell scores ${expected} forecasts.`}</p>
+      <details><summary>Upload fingerprint</summary><code>{result.dataset_sha256}</code></details>
+    </section>
+    <EvidenceMatrix result={{ ...result, unit: result.config.unit }} />
+  </div>;
+}
+
+export function EvidenceMatrix({ result, exploratory = false }: { result: EvidenceReport; exploratory?: boolean }) {
   const [display, setDisplay] = useState<Metric>("mae");
   const [selected, setSelected] = useState<Cell | null>(null);
   const evidence = useRef<HTMLHeadingElement>(null);
   const trigger = useRef<HTMLButtonElement | null>(null);
-  const unit = result.config.unit;
+  const unit = result.unit;
+  const id = exploratory ? "exploratory" : "custom";
   const selectedScenario = result.scenarios.find(({ id }) => selected?.scenario === id);
   const byId = new Map<string, Cell>(result.cells.map((cell) => [`${cell.model}:${cell.scenario}`, cell]));
-  const expected = result.config.horizon * result.config.evaluation_folds;
   const values = result.cells.flatMap((cell) => {
     const raw = valueFor(cell, display);
     return raw === null ? [] : [display === "coverage" ? Math.abs(result.nominal_percent - raw) : display === "signed" ? Math.abs(raw) : raw];
@@ -108,24 +127,15 @@ export default function CustomResults({ result, heading }: { result: CustomResul
     else setSelected(cell);
   }
 
-  return <div className="custom-results">
-    <section className="panel custom-panel" aria-labelledby="custom-result-heading">
-      <h2 tabIndex={-1} ref={heading} id="custom-result-heading">Custom analysis results</h2>
-      <p>{number(result.rows)} hourly rows · {unit} · {result.protocol}</p>
-      <p className="secondary">Calibration issues {timeUtc(result.calibration_issues[0])} – {timeUtc(result.calibration_issues.at(-1)!)} UTC.
-        {` Last calibration target ${timeUtc(result.last_calibration_target_at)} UTC.`}</p>
-      <p className="secondary">Final issues {timeUtc(result.final_issues[0])} – {timeUtc(result.final_issues.at(-1)!)} UTC.
-        {` A complete cell scores ${expected} forecasts.`}</p>
-      <details><summary>Upload fingerprint</summary><code>{result.dataset_sha256}</code></details>
-    </section>
-    <section className="panel custom-panel" aria-labelledby="custom-matrix-heading">
-      <div className="custom-row"><div><h2 id="custom-matrix-heading">Custom Survival Matrix</h2>
+  return <>
+    <section className="panel custom-panel" aria-labelledby={`${id}-matrix-heading`}>
+      <div className="custom-row"><div><h2 id={`${id}-matrix-heading`}>{exploratory ? "Exploratory" : "Custom"} Survival Matrix</h2>
         <p className="secondary">{result.tolerance_percent}% deterioration tolerance against each model’s clean MAE.</p></div>
-        <div className="custom-field"><label htmlFor="custom-metric">Display metric</label>
-          <select id="custom-metric" value={display} onChange={(event) => setDisplay(event.target.value as Metric)}>
+        <div className="custom-field"><label htmlFor={`${id}-metric`}>Display metric</label>
+          <select id={`${id}-metric`} value={display} onChange={(event) => setDisplay(event.target.value as Metric)}>
             {Object.entries(metrics).map(([key, label]) => <option key={key} value={key}>{label}</option>)}
           </select></div></div>
-      <div className="table-scroll" tabIndex={0} role="region" aria-label="Scrollable custom survival matrix">
+      <div className="table-scroll" tabIndex={0} role="region" aria-label={`Scrollable ${id} survival matrix`}>
         <table className="custom-matrix"><thead><tr><th scope="col">Model</th>
           {result.scenarios.map((scenario) => <th scope="col" key={scenario.id}>{scenario.label}<small>{families[scenario.family]}</small></th>)}
         </tr></thead><tbody>{Object.entries(result.models).map(([model, label]) => <tr key={model}>
@@ -146,9 +156,9 @@ export default function CustomResults({ result, heading }: { result: CustomResul
       </div>
     </section>
     {selected && selectedScenario && <CellEvidence key={`${selected.model}:${selected.scenario}`} cell={selected} result={result}
-      scenario={selectedScenario} heading={evidence} onClose={() => { setSelected(null); trigger.current?.focus(); }} />}
-    <section className="panel custom-panel custom-audit" aria-labelledby="custom-audit-heading">
-      <h2 id="custom-audit-heading">Deterministic Investigator</h2>
+      scenario={selectedScenario} heading={evidence} id={id} onClose={() => { setSelected(null); trigger.current?.focus(); }} />}
+    <section className="panel custom-panel custom-audit" aria-labelledby={`${id}-audit-heading`}>
+      <h2 id={`${id}-audit-heading`}>{exploratory ? "Exploratory Statistical Investigator" : "Deterministic Investigator"}</h2>
       {[{ id: "summary", label: "Key findings", findings: result.audit.answer }, ...result.audit.groups].map((group) => (
         <details key={group.id} open={group.id === "summary" || undefined}><summary>{group.label}</summary>
           {group.findings.length === 0 && <p className="secondary">No findings in the available evidence.</p>}
@@ -165,5 +175,5 @@ export default function CustomResults({ result, heading }: { result: CustomResul
       ))}
       <ul>{result.audit.assumptions.map((text) => <li key={text}>{text}</li>)}</ul>
     </section>
-  </div>;
+  </>;
 }

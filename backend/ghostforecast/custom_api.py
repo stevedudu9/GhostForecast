@@ -1,6 +1,7 @@
 """Bounded API for ephemeral, session-isolated custom analysis jobs."""
 
 import asyncio
+import hashlib
 import json
 import logging
 import re
@@ -13,6 +14,8 @@ from starlette.responses import JSONResponse
 
 from .custom_input import CONFIG_LIMITS, MAX_BODY_BYTES, MAX_CSV_BYTES, MAX_ROWS, InputError, csv_text, open_csv, validated_config
 from .custom_jobs import JOB_TIMEOUT, RESULT_TTL, CapacityError, CustomJobs
+from .scenario_compiler import PreviewSigner, ScenarioContext, ScenarioError, ScenarioProvider
+from .scenario_http import read_json, scenario_http_error
 
 
 PREFIX = "/api/v1/custom"
@@ -64,9 +67,10 @@ def _token(request: Request) -> str:
 
 def create_app(
     jobs: CustomJobs | None = None, *, prefix: str = PREFIX, allowed_hosts: tuple[str, ...] = ("localhost", "127.0.0.1"),
-    allowed_origins: set[str] | None = None, require_mutation_origin: bool = False,
+    allowed_origins: set[str] | None = None, require_mutation_origin: bool = False, scenario_provider: ScenarioProvider | None = None,
 ) -> FastAPI:
     origins = frozenset(ORIGINS if allowed_origins is None else allowed_origins)
+    signer = PreviewSigner()
 
     @asynccontextmanager
     async def lifespan(app: FastAPI):
@@ -161,6 +165,52 @@ def create_app(
         if job is None:
             raise HTTPException(404, "This job is unavailable or has expired.")
         return job
+
+    def reference_for(request: Request) -> tuple[dict, ScenarioContext]:
+        token = _token(request)
+        snapshot = request.app.state.jobs.get(token)
+        reference = snapshot.get("result") if snapshot and snapshot["status"] == "ready" else None
+        if not reference or "analysis_id" not in reference:
+            raise HTTPException(404, "The clean analysis is unavailable or expired. Run the CSV analysis again.")
+        config = reference["config"]
+        return reference, ScenarioContext(f"custom:{token}:{reference['analysis_id']}", config["unit"], config["horizon"], True)
+
+    @app.post(f"{prefix}/exploration/preview")
+    async def preview_scenario(request: Request) -> dict:
+        payload = await read_json(request, {"instruction", "mode"})
+        _, context = reference_for(request)
+        try:
+            return await asyncio.to_thread(signer.preview, payload["instruction"], context, payload["mode"], scenario_provider)
+        except ScenarioError as error:
+            raise scenario_http_error(error) from error
+
+    @app.post(f"{prefix}/exploration/run", status_code=202)
+    async def run_scenario(request: Request) -> dict:
+        payload = await read_json(request, {"scenario", "confirmation", "csv"}, MAX_BODY_BYTES)
+        reference, context = reference_for(request)
+        try:
+            scenario = signer.confirmed(payload["scenario"], payload["confirmation"], context)
+            csv = None
+            if scenario["kind"] == "historical_outage":
+                csv = csv_text(payload["csv"])
+                if hashlib.sha256(csv.encode()).hexdigest() != reference["dataset_sha256"]:
+                    raise InputError("Supply the same CSV used by the clean analysis.")
+            elif payload["csv"] is not None:
+                raise InputError("Outcome shocks use the saved forecasts and need no CSV upload.")
+            config = validated_config(reference["config"])
+            # Keep only clean rows and calibration in the child-process arguments.
+            clean = {**reference, "cells": [cell for cell in reference["cells"] if cell["scenario"] == "clean"]}
+            clean.pop("audit", None)
+            token = await asyncio.to_thread(request.app.state.jobs.start, csv, config, exploration=(clean, scenario))
+        except ScenarioError as error:
+            raise scenario_http_error(error) from error
+        except InputError as error:
+            raise HTTPException(422, str(error)) from error
+        except CapacityError as error:
+            raise HTTPException(429, str(error), headers={"Retry-After": "2"}) from error
+        except OSError as error:
+            raise HTTPException(503, "The analysis worker could not start.") from error
+        return {"token": token}
 
     return app
 

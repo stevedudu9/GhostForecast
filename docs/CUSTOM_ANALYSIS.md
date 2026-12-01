@@ -24,7 +24,7 @@ Use comma-delimited text with a header and consecutive hourly rows in chronologi
 | Calibration folds | 9–12 | 10 |
 | Final evaluation folds | 2–8 | 4 |
 
-The workspace shows progress, cancellation and explicit validation or worker errors. Open a matrix cell for exact fold forecasts, bounds and scored targets. Use **Clear dataset** or leave the workspace to release browser-held data. Finished results are sent to the requesting tab and the UI immediately discards the server copy. Abandoned results expire after five minutes. The session capability is held in memory and is never part of a URL. Restarting the local service removes all jobs and results.
+The workspace shows progress, cancellation and explicit validation or worker errors. Open a matrix cell for exact fold forecasts, bounds and scored targets. The worker's clean reference remains in memory for up to five minutes to support a confirmed exploratory scenario. Exploratory job results are discarded after receipt. Use **Clear dataset** or leave the workspace to discard the reference and release browser-held data. The session capability is held in memory and is never part of a URL. Restarting the local service removes all jobs and results. [Scenario compiler and evidence](SCENARIO_EXPLORER.md)
 
 ## Statistical protocol
 

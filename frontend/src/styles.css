@@ -1,5 +1,7 @@
 @import "tailwindcss";
 
+.exploration-entry { margin-bottom: 10px; }
+
 :root {
   --canvas: #11161d;
   --surface: #19212b;

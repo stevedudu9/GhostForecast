@@ -6,6 +6,8 @@ The React/TypeScript app uses relative API paths. In development, Vite proxies `
 
 Both production profiles serve the same verified electricity archive on the frontend's origin. The default demo-only target omits fitting packages. The explicit live target mounts the custom API and starts an isolated child process only for a submitted job. [Production operation and settings](DEPLOYMENT.md)
 
+The scenario compiler translates one instruction into a validated data object. A server-signed preview binds that object to the evidence reference. After confirmation, the lightweight server rescores verified saved forecasts, or the live worker uses its existing limits to handle a CSV scenario. Both return separate matrix and Investigator evidence. [Scenario schema and execution](SCENARIO_EXPLORER.md)
+
 ```text
 EIA download → local prepare/validate command → hourly CSV + provenance
   → chronological evaluator → StatsForecast SeasonalNaive → MAE and fold points

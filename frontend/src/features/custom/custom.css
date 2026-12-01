@@ -23,4 +23,7 @@
 .custom-audit details, .custom-audit article { border-top: 1px solid var(--rule); margin-top: 8px; padding-top: 8px; }
 .custom-audit summary { min-height: 44px; padding-block: 7px; }
 .custom-audit ul { padding-left: 20px; margin-top: 12px; }
+.scenario-form { display: grid; gap: 12px; margin-top: 12px; justify-items: start; }
+.scenario-form .custom-field { width: 100%; }
+.scenario-form textarea { width: 100%; resize: vertical; background: var(--canvas); color: var(--text); border: 1px solid var(--rule); border-radius: 6px; padding: 8px 10px; }
 @media (max-width: 767px) { .custom-form { grid-template-columns: minmax(0, 1fr); } }

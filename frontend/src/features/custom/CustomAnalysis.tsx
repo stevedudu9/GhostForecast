@@ -1,6 +1,7 @@
 import { useEffect, useRef, useState, type ChangeEvent } from "react";
 import { customLimit, discardJob, getJob, listColumns, startJob, type Config, type CustomResult, type Job } from "../../api/custom";
 import CustomResults from "./CustomResults";
+import ExplorationWorkspace from "./ExplorationWorkspace";
 import "./custom.css";
 
 const defaultConfig: Config = { timestamp_column: "", target_column: "", unit: "", season: 24, horizon: 12, step: 24,
@@ -20,12 +21,14 @@ export default function CustomAnalysis() {
   const [token, setToken] = useState<string | null>(null);
   const [job, setJob] = useState<Job | null>(null);
   const [result, setResult] = useState<CustomResult | null>(null);
+  const [reference, setReference] = useState<string | null>(null);
   const [uploading, setUploading] = useState(false);
   const [busy, setBusy] = useState(false);
   const [stopping, setStopping] = useState(false);
   const [retry, setRetry] = useState(0);
   const [error, setError] = useState<string | null>(null);
   const currentToken = useRef<string | null>(null);
+  const cleanToken = useRef<string | null>(null);
   const request = useRef<AbortController | null>(null);
   const mounted = useRef(false);
   const fileInput = useRef<HTMLInputElement>(null);
@@ -39,6 +42,7 @@ export default function CustomAnalysis() {
       mounted.current = false;
       request.current?.abort();
       if (currentToken.current) void discardJob(currentToken.current).catch(() => {});
+      if (cleanToken.current) void discardJob(cleanToken.current).catch(() => {});
     };
   }, []);
 
@@ -56,11 +60,15 @@ export default function CustomAnalysis() {
         if (loaded.status === "running" || loaded.status === "cancelling") {
           timer = setTimeout(() => void poll(), 350);
         } else {
-          if (loaded.status === "ready") setResult(loaded.result);
+          const clean = loaded.status === "ready" && "analysis_id" in loaded.result ? loaded.result : null;
+          if (clean) {
+            cleanToken.current = activeToken;
+            setReference(activeToken);
+            setResult(clean);
+          } else void discardJob(activeToken).catch(() => {});
           setToken(null);
           setStopping(false);
           currentToken.current = null;
-          void discardJob(activeToken).catch(() => {});
         }
       } catch (reason) {
         if (!controller.signal.aborted) setError(reason instanceof Error ? reason.message : "The analysis status is unavailable.");
@@ -73,13 +81,20 @@ export default function CustomAnalysis() {
 
   useEffect(() => { if (result) resultsHeading.current?.focus(); }, [result]);
 
+  function discardReference() {
+    if (cleanToken.current) void discardJob(cleanToken.current).catch(() => {});
+    cleanToken.current = null;
+    setReference(null);
+    setResult(null);
+  }
+
   async function openFile(event: ChangeEvent<HTMLInputElement>) {
     const file = event.target.files?.[0];
     request.current?.abort();
     setColumns([]);
     setSource(null);
     setJob(null);
-    setResult(null);
+    discardReference();
     setError(null);
     setUploading(false);
     if (!file) return;
@@ -115,7 +130,7 @@ export default function CustomAnalysis() {
     request.current = controller;
     setBusy(true);
     setJob(null);
-    setResult(null);
+    discardReference();
     setError(null);
     try {
       // Let an in-flight admission finish so a token can still be discarded when the view has closed.
@@ -157,7 +172,7 @@ export default function CustomAnalysis() {
   function clear() {
     request.current?.abort();
     setUploading(false);
-    setResult(null);
+    discardReference();
     setSource(null);
     setColumns([]);
     setJob(null);
@@ -211,5 +226,7 @@ export default function CustomAnalysis() {
     {job && "message" in job && <p className={`panel custom-panel custom-state ${job.status === "cancelled" ? "" : "error-panel"}`}
       role={job.status === "cancelled" ? "status" : "alert"}>{job.message}</p>}
     {result && <CustomResults result={result} heading={resultsHeading} />}
+    {result && reference && <ExplorationWorkspace key={reference} reference={reference} csv={source}
+      unit={result.config.unit} horizon={result.config.horizon} />}
   </>;
 }

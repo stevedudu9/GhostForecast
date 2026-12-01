@@ -9,8 +9,10 @@ from importlib.metadata import version
 from math import fsum, isfinite
 from time import perf_counter
 
-from .custom_input import CustomConfig, Series, parse_series, schedule
+from .custom_input import CustomConfig, InputError, Series, parse_series, schedule
 from .investigator import ASSUMPTIONS, Investigation, investigate
+from .scenario_compiler import OUTCOME_KINDS, scenario_id
+from .scenario_results import exploration_report, scored_cell, unavailable
 from .statistical import (
     MAE_TOLERANCE_MULTIPLIER, NOMINAL_PERCENT, forward_fill_window, increased_target, interval_components,
     residual_quantile,
@@ -70,7 +72,8 @@ def lightgbm_forecast(history: Sequence[float], steps: int, cutoff: datetime) ->
     return fit_direct_forecast(observed, first_hour, steps, row_cutoffs[available], row_steps[available], CUSTOM_ROUNDS)
 
 
-def fold_forecast(series: Series, config: CustomConfig, model: str, issue: int, outage: str | None = None) -> tuple[float, ...]:
+def fold_forecast(series: Series, config: CustomConfig, model: str, issue: int,
+                  outage: str | tuple[int, int] | None = None) -> tuple[float, ...]:
     # Index issue is excluded from training. The first model step reaches issue and is discarded.
     history = series.values[:issue]
     if outage == "outage_recent_6h":
@@ -78,6 +81,10 @@ def fold_forecast(series: Series, config: CustomConfig, model: str, issue: int, 
     elif outage == "outage_seasonal":
         start = issue - config.season + 1
         history = forward_fill_window(history, start, start + config.horizon)
+    elif isinstance(outage, tuple):
+        newest, duration = outage
+        stop = issue - newest
+        history = forward_fill_window(history, stop - duration, stop)
     steps = config.horizon + 1
     raw = (seasonal_forecast(history, config.season, steps) if model == "seasonal_naive"
            else lightgbm_forecast(history, steps, series.timestamps[issue - 1]))
@@ -89,7 +96,7 @@ def fold_forecast(series: Series, config: CustomConfig, model: str, issue: int, 
 
 def fit_origins(
     series: Series, config: CustomConfig, model: str, origins: Sequence[int],
-    progress: Callable[[], None], outage: str | None = None,
+    progress: Callable[[], None], outage: str | tuple[int, int] | None = None,
 ) -> FitResult:
     started = perf_counter()
     folds = []
@@ -260,3 +267,52 @@ def analyze(csv: str, config: CustomConfig, progress: Callable[[str, int, int], 
             "last_calibration_target_at": series.timestamps[calibration[-1] + config.horizon].isoformat(),
             "final_issues": [series.timestamps[index].isoformat() for index in final],
             "scenarios": [asdict(scenario) for scenario in SCENARIOS], "cells": cells, "audit": _audit(series, config, cells, models)}
+
+
+def analyze_exploration(csv: str | None, config: CustomConfig, progress: Callable[[str, int, int], None],
+                        reference: dict, scenario: dict) -> dict:
+    clean = [cell for cell in reference["cells"] if cell["scenario"] == "clean"]
+    for index, cell in enumerate(clean):
+        if cell["status"] != "ready":
+            continue
+        radii = reference["calibration"][cell["model"]]["radii"]
+        if radii is not None:
+            folds = [{**fold, "points": [{**point, "interval_width": 2 * radii[point["lead"] - 1]}
+                                         for point in fold["points"]]} for fold in cell["folds"]]
+            clean[index] = {**cell, "folds": folds}
+
+    if scenario["kind"] in OUTCOME_KINDS:
+        progress("Scoring saved forecasts", 0, 1)
+        stressed = [scored_cell(cell, scenario) for cell in clean]
+    else:
+        progress("Validating matched inputs", 0, 1)
+        if csv is None:
+            raise InputError("Supply the original CSV for an outage refit.")
+        series = parse_series(csv, config)
+        _, final = schedule(len(series.values), config)
+        if series.sha256 != reference["dataset_sha256"] or [series.timestamps[i].isoformat() for i in final] != reference["final_issues"]:
+            raise InputError("The CSV does not match the selected clean reference.")
+        stressed = []
+        total = len(clean) * len(final)
+        completed = 0
+        window = (scenario["newest_age_hours"], scenario["duration_hours"])
+        for cell in clean:
+            model = cell["model"]
+            if cell["status"] != "ready":
+                stressed.append(unavailable(model, scenario_id(scenario), "A complete saved clean reference is required."))
+                continue
+
+            def advance() -> None:
+                nonlocal completed
+                completed += 1
+                progress(f"{MODELS[model]} outage folds", completed, total)
+
+            fit = fit_origins(series, config, model, final, advance, window)
+            if fit.folds is None:
+                stressed.append(unavailable(model, scenario_id(scenario), "The outage refit failed.",
+                                            fit.completed * config.horizon, fit.failed_issue_at))
+            else:
+                stressed.append(scored_cell(cell, scenario, refit=fit.folds, elapsed=fit.elapsed_ms))
+    meta = {"dataset_sha256": reference["dataset_sha256"], "unit": config.unit, "horizon": config.horizon,
+            "fold_count": config.evaluation_folds, "models": reference["models"], "calibration": reference["calibration"]}
+    return exploration_report(meta, scenario, clean, stressed)

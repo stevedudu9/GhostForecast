@@ -17,6 +17,7 @@ backend/ghostforecast/*
 !backend/ghostforecast/custom_*.py
 !backend/ghostforecast/lightgbm_model.py
 !backend/ghostforecast/statistical.py
+!backend/ghostforecast/scenario_*.py
 !frontend/
 frontend/*
 !frontend/package.json

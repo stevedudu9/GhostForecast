@@ -48,6 +48,8 @@ Prepare the separate clean calibration fits with the command below. It caches ca
 
 Open **Investigator** to audit the saved benchmark by model, scenario, and recommendation priority. The deterministic summary links each finding to the matching Survival matrix evidence. See the [Investigator guide](docs/INVESTIGATOR.md) for the ranking rules and optional provider boundary.
 
+Choose **Explore a custom scenario** to preview and confirm an outcome shock on saved forecasts. The live CSV workspace also supports recent input outages. Exploratory results have their own matrix and Investigator evidence. [Scenario examples and API](docs/SCENARIO_EXPLORER.md)
+
 Run the checks from the repository root.
 
 ```powershell

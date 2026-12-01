@@ -38,7 +38,7 @@ COPY deployment/runtime.lock /app/runtime.lock
 RUN pip install --disable-pip-version-check --no-cache-dir --only-binary=:all: --require-hashes -r runtime.lock \
     && pip check
 COPY deployment/bundle.py deployment/serve.py /app/deployment/
-COPY backend/ghostforecast/investigator.py /app/ghostforecast/
+COPY backend/ghostforecast/investigator.py backend/ghostforecast/scenario_*.py backend/ghostforecast/statistical.py /app/ghostforecast/
 COPY LICENSE /app/LICENSE
 COPY --from=data /verified /app/bundle
 EXPOSE 8080
@@ -50,7 +50,7 @@ ENV OMP_NUM_THREADS=1 OPENBLAS_NUM_THREADS=1 MKL_NUM_THREADS=1
 RUN apt-get update && apt-get install -y --no-install-recommends libgomp1 && rm -rf /var/lib/apt/lists/*
 COPY deployment/custom-requirements.txt /app/custom-requirements.txt
 RUN pip install --disable-pip-version-check --no-cache-dir --only-binary=:all: -r custom-requirements.txt && pip check
-COPY backend/ghostforecast/__init__.py backend/ghostforecast/custom_*.py backend/ghostforecast/lightgbm_model.py backend/ghostforecast/statistical.py /app/ghostforecast/
+COPY backend/ghostforecast/__init__.py backend/ghostforecast/custom_*.py backend/ghostforecast/lightgbm_model.py /app/ghostforecast/
 COPY deployment/serve_live.py /app/deployment/
 COPY --from=frontend-live /build/dist /app/static
 USER 65532:65532
