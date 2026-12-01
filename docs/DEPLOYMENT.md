@@ -29,6 +29,8 @@ The benchmark and calibration commands can fit missing local records and take se
 
 Use a Linux Docker engine with Compose v2. The tested platform is `linux/amd64`. The build pins its Python and Node base image digests, installs the npm lockfile and checks production Python wheel hashes. The image serves only the files needed for the demo. The Compose example publishes to loopback and runs the application with a read-only filesystem, a non-root UID, dropped capabilities and no new privileges. [Docker multi-stage builds](https://docs.docker.com/build/building/multi-stage/)
 
+The release candidate pins Python 3.12.16 on Debian 13 and applies the exact published `libzstd1` security update. Trivy 0.76.2 reported zero critical findings and 53 high-severity Debian package findings in each final image on 1 December 2026. Debian listed no fixed versions for those remaining findings in the scan database. Review the residual advisories before public deployment and recheck the pinned base when vendor fixes become available.
+
 ```powershell
 $env:DEMO_BUNDLE_SHA256 = (Get-Content release/demo-v1.sha256).Trim()
 docker compose build

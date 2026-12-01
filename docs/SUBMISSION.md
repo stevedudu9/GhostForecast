@@ -6,7 +6,7 @@
 
 | Requirement | Current record |
 | --- | --- |
-| Working application and free judging access | A demo-only release candidate builds from this checkout. The hosted link points to a previous build. After authorizing release publication, check the deployed revision and rehearse without credentials. Maintain judge access throughout the judging period. |
+| Working application and free judging access | A demo-only release candidate builds from this checkout. The hosted link points to a previous build. Review the remaining [base-image advisories](DEPLOYMENT.md#build-and-run-locally) before authorizing publication. Check the deployed revision, rehearse without credentials, and maintain judge access throughout judging. |
 | Public licensed GitHub repository | The local candidate contains the required application source, assets, install instructions, and MIT license. Verify that the public main branch shows the intended revision and that GitHub detects the license before submission. |
 | Root `.kiro/` and actual development with Kiro | Specs and steering are tracked. Codex created the recorded implementation and associated artifacts. No Kiro usage is verified here. This is an eligibility blocker until the project has genuine Kiro development and the owner can document the work accurately. |
 | English project description and walkthrough | The README describes the application, workflow, scope and evidence. Adapt it for the submission form and identify the Frankenstein category. |

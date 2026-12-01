@@ -1,5 +1,5 @@
 ARG NODE_IMAGE=node:24.19.0-bookworm-slim@sha256:a9f5f7c91a432850b2a8a7797adf5eadb6c733ceed61167806cee7ea7fbc29df
-ARG PYTHON_IMAGE=python:3.12.16-slim-bookworm@sha256:44cf1793efa7c7a476bb0f2cff81443f4a072c90c1cb127e2924933daa3e8c64
+ARG PYTHON_IMAGE=python:3.12.16-slim-trixie@sha256:5b5fe805d367f8f5a359ded6ab2652b7f9a206453ee6ee789c0045ba6ec15016
 
 FROM ${NODE_IMAGE} AS frontend-source
 WORKDIR /build
@@ -34,6 +34,9 @@ WORKDIR /app
 ENV PYTHONDONTWRITEBYTECODE=1 \
     PYTHONUNBUFFERED=1 \
     PORT=8080
+RUN apt-get update \
+    && apt-get install -y --no-install-recommends --only-upgrade 'libzstd1=1.5.7+dfsg-1+deb13u1' \
+    && rm -rf /var/lib/apt/lists/*
 COPY deployment/runtime.lock /app/runtime.lock
 RUN pip install --disable-pip-version-check --no-cache-dir --only-binary=:all: --require-hashes -r runtime.lock \
     && pip check
