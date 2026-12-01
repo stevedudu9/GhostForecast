@@ -17,6 +17,7 @@ function Change({ comparison, unit }: { comparison: MatchedComparison; unit: str
 export default function StressTest({
   baseline, result, model, setModel, entries, completedSeverity, severity, setSeverity, mode, setMode,
   outagePreset, setOutagePreset, outageEntries, completedOutage, busy, error, onRun, foldIndex, setFoldIndex,
+  baselineBusy, baselineError, loadBaseline,
 }: {
   baseline: BaselineRun | null;
   result: OutcomeShockRun | null;
@@ -35,6 +36,9 @@ export default function StressTest({
   busy: boolean;
   error: string | null;
   onRun: () => void;
+  baselineBusy: boolean;
+  baselineError: string | null;
+  loadBaseline: () => void;
   foldIndex: number;
   setFoldIndex: (index: number) => void;
 }) {
@@ -59,14 +63,16 @@ export default function StressTest({
     <>
       <header className="screen-heading backtest-heading">
         <div><h1 tabIndex={-1}>Stress test</h1>
-          <p>Test forecast sensitivity to changes in historical inputs or held-out demand.</p>
-          {baseline && <p><a href="#survival">View survival matrix</a></p>}</div>
+          <p>Test forecast sensitivity to changes in historical inputs or held-out demand.</p></div>
         {baseline && <ModelPicker model={model} onChange={setModel} />}
       </header>
       {!baseline ? (
         <section className="panel empty-backtest" aria-label="Stress test setup">
-          <p>Run the electricity baseline first to establish the clean comparison.</p>
-          <a className="button button-primary" href="#dataset">Go to Dataset</a>
+          <p role="status">{baselineBusy ? "Preparing the clean baseline…" : "Load the clean baseline to compare it with a stress scenario."}</p>
+          {baselineError && <p className="error-panel" role="alert">{baselineError}</p>}
+          <button className="button button-primary" type="button" disabled={baselineBusy} onClick={loadBaseline}>
+            {baselineError ? "Retry baseline" : "Load baseline"}
+          </button>
         </section>
       ) : (
         <div className="stress-layout">

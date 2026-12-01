@@ -1,0 +1,78 @@
+.demo-intro {
+  border-block-end: 1px solid var(--rule);
+  padding-block: clamp(16px, 4vw, 52px) 24px;
+}
+.demo-intro h1 {
+  font-size: clamp(2rem, 4.9vw, 4.5rem);
+  letter-spacing: -.055em;
+  line-height: 1.04;
+  margin-bottom: 18px;
+}
+.demo-intro > p {
+  color: var(--secondary);
+  max-width: 61ch;
+  font-size: clamp(1rem, 1.45vw, 1.18rem);
+  margin-bottom: 22px;
+}
+.product-actions { display: flex; flex-wrap: wrap; align-items: center; gap: 8px 14px; }
+.product-actions .button { white-space: normal; text-align: center; }
+.demo-sequence {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 6px 25px;
+  padding-inline-start: 22px;
+  margin-top: 28px;
+  list-style: decimal;
+  color: var(--secondary);
+  font-size: .875rem;
+}
+.demo-sequence li::marker { color: var(--amber); font-variant-numeric: tabular-nums; }
+.benchmark-highlights { margin-block: 25px; }
+.benchmark-highlights h2 { margin-bottom: 12px; }
+.finding-list { display: grid; grid-template-columns: repeat(3, minmax(0, 1fr)); gap: 16px; }
+.finding-list li { border-block-start: 2px solid var(--outline); padding-top: 12px; }
+.finding-list h3 { font-weight: 700; font-size: 1.05rem; }
+.finding-list p { margin-top: 6px; color: var(--secondary); max-width: 46ch; }
+.finding-list a, .product-footer a, .exploration-entry a {
+  display: inline-flex;
+  align-items: center;
+  min-height: 44px;
+}
+.demo-setup { display: grid; grid-template-columns: minmax(0, 1.25fr) minmax(0, 1fr); gap: 16px; }
+.modes-panel, .methods-panel { padding: clamp(16px, 2.6vw, 26px); }
+.modes-panel dl, .metric-guide { display: grid; gap: 12px; margin-block: 12px 16px; }
+.modes-panel dt, .metric-guide dt { font-weight: 700; }
+.modes-panel dd, .metric-guide dd, .methods-panel li { color: var(--secondary); max-width: 72ch; }
+.methods-panel { margin-bottom: 16px; }
+.metric-guide { grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 18px; }
+.methods-panel ul { list-style: disc; margin: 8px 0 16px; padding-inline-start: 20px; }
+.methods-panel li + li { margin-top: 6px; }
+.guided-step {
+  border: 1px solid var(--rule);
+  border-inline-start: 3px solid var(--amber);
+  background: var(--surface);
+  padding: 10px 14px;
+  margin-bottom: 16px;
+  display: flex;
+  justify-content: space-between;
+  align-items: center;
+  flex-wrap: wrap;
+  gap: 10px 18px;
+}
+.step-position { color: var(--amber); font-size: .875rem; font-weight: 650; }
+.guide-exit { background: transparent; }
+.product-footer {
+  border-block-start: 1px solid var(--rule);
+  display: flex;
+  flex-wrap: wrap;
+  gap: 0 20px;
+  margin-top: 32px;
+  padding-top: 6px;
+  font-size: .875rem;
+}
+@media (max-width: 767px) {
+  .demo-sequence { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); }
+  .finding-list, .demo-setup, .metric-guide { grid-template-columns: minmax(0, 1fr); }
+  .finding-list { gap: 8px; }
+  .demo-intro h1 br { display: none; }
+}

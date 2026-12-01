@@ -5,14 +5,16 @@ import { challengerIds, fetchCleanModel, fetchOutageModel, fetchShockModel, type
 import type { ShockSeverity } from "./api/outcomeShock";
 import Backtest from "./features/demo/Backtest";
 import Dataset from "./features/demo/Dataset";
+import { DemoGuide, Methodology } from "./features/demo/DemoGuide";
 import Investigator from "./features/demo/Investigator";
 import StressTest from "./features/demo/StressTest";
 import SurvivalMatrix from "./features/demo/SurvivalMatrix";
 
 const views = ["dataset", "backtest", "stress", "survival", "investigator"] as const;
-type View = (typeof views)[number] | "custom" | "explore";
-const titles = { dataset: "Dataset", backtest: "Backtest", stress: "Stress test", survival: "Survival matrix", investigator: "Investigator", custom: "Custom analysis", explore: "Scenario explorer" };
+type View = (typeof views)[number] | "custom" | "explore" | "methodology";
+const titles = { dataset: "Dataset", backtest: "Backtest", stress: "Stress test", survival: "Survival matrix", investigator: "Investigator", custom: "Custom analysis", explore: "Scenario explorer", methodology: "Methodology" };
 const customEnabled = import.meta.env.VITE_GHOSTFORECAST_CUSTOM === true;
+const savedDemo = import.meta.env.VITE_GHOSTFORECAST_DEMO_MODE === "precomputed";
 const CustomAnalysis = customEnabled ? lazy(() => import("./features/custom/CustomAnalysis")) : null;
 const ExplorationWorkspace = lazy(() => import("./features/custom/ExplorationWorkspace"));
 
@@ -34,6 +36,7 @@ function activeView(): View {
   const fragment = window.location.hash.split("?")[0];
   if (customEnabled && fragment === "#custom") return "custom";
   if (fragment === "#explore") return "explore";
+  if (fragment === "#methodology") return "methodology";
   return views.find((view) => fragment === `#${view}`) ?? "dataset";
 }
 
@@ -58,6 +61,7 @@ function NavIcon({ view }: { view: View }) {
 
 export default function App() {
   const [view, setView] = useState(activeView);
+  const [guiding, setGuiding] = useState(false);
   const [state, setState] = useState<RunState>({ kind: "idle" });
   const [foldIndex, setFoldIndex] = useState(0);
   const [model, setModel] = useState<ModelId>("seasonal_naive");
@@ -92,7 +96,8 @@ export default function App() {
   useEffect(() => {
     document.title = `${titles[view]} | GhostForecast`;
     if (lastView.current !== view) {
-      main.current?.querySelector("h1")?.focus();
+      window.scrollTo(0, 0);
+      main.current?.querySelector("h1")?.focus({ preventScroll: true });
     }
     lastView.current = view;
   }, [view]);
@@ -126,8 +131,9 @@ export default function App() {
     }
   }
 
-  async function runBaseline() {
+  async function runBaseline(destination: "backtest" | "stress" = "backtest") {
     if (baselineRequest.current || challengerRequests.current.size || shockRequest.current) return;
+    const origin = activeView();
     const request = new AbortController();
     baselineRequest.current = request;
     setState({ kind: "loading" });
@@ -136,13 +142,13 @@ export default function App() {
       const baseline = await fetchCleanModel("seasonal_naive", AbortSignal.any([request.signal, AbortSignal.timeout(20_000)]));
       if (request.signal.aborted) return;
       const run = baseline.run;
-      if (!run) throw new Error("Seasonal Naive failed. Check the backend log and retry.");
+      if (!run) throw new Error("The Seasonal Naive result could not be loaded. Retry the baseline.");
       setFoldIndex(run.folds.length - 1);
       setModel("seasonal_naive");
       setCleanEntries({ seasonal_naive: { kind: "loaded", result: baseline } });
       setState({ kind: "ready", run });
       challengerIds.forEach((id) => void loadChallenger(id, run));
-      if (window.location.hash !== "#backtest") window.location.hash = "backtest";
+      if (activeView() === origin && destination !== origin) window.location.hash = destination;
     } catch (error) {
       if (request.signal.aborted) return;
       const message = error instanceof Error ? error.message : "The baseline request failed. Retry in a moment.";
@@ -223,9 +229,22 @@ export default function App() {
         </nav>
       </aside>
       <main id="main-content" ref={main} tabIndex={-1} className="workspace-main">
-        {(view === "stress" || view === "survival" || view === "investigator") && <p className="exploration-entry"><a href="#explore">Explore a custom scenario</a></p>}
+        {guiding && <DemoGuide view={view} onExit={() => {
+          setGuiding(false);
+          main.current?.querySelector("h1")?.focus();
+        }} />}
+        {!guiding && (view === "stress" || view === "survival" || view === "investigator") && <p className="exploration-entry product-actions">
+          <a href="#explore">Explore a custom scenario</a><a href="#methodology">Metric guide</a>
+        </p>}
         {view === "dataset" ? (
-          <Dataset run={run} busy={busy || challengersBusy || shockBusy} error={error} onRun={() => void runBaseline()} customEnabled={customEnabled} />
+          <Dataset run={run} busy={busy || challengersBusy || shockBusy} error={error} onRun={() => void runBaseline()} customEnabled={customEnabled}
+            onGuide={() => {
+              setGuiding(true);
+              if (run) window.location.hash = "backtest";
+              else void runBaseline();
+            }} />
+        ) : view === "methodology" ? (
+          <Methodology />
         ) : view === "custom" && CustomAnalysis ? (
           <Suspense fallback={<p role="status">Opening custom analysis…</p>}><CustomAnalysis /></Suspense>
         ) : view === "explore" ? (
@@ -235,6 +254,7 @@ export default function App() {
           </>
         ) : view === "stress" ? (
           <StressTest baseline={run} result={shockResult} model={model} setModel={setModel}
+            baselineBusy={busy} baselineError={error} loadBaseline={() => void runBaseline("stress")}
             entries={activeShock?.entries} completedSeverity={activeShock?.preset}
             severity={severity} setSeverity={(value) => { setSeverity(value); setShockError(null); }} busy={shockBusy} error={shockError}
             mode={stressMode} setMode={(value) => { setStressMode(value); setShockError(null); }}
@@ -251,12 +271,19 @@ export default function App() {
           <>
             <header className="screen-heading"><h1 tabIndex={-1}>Backtest</h1></header>
             <section className="panel empty-backtest" aria-label="Backtest status">
-              <p role="status">{busy ? "Running baseline…" : "Run the electricity baseline to inspect the forecast and its accuracy."}</p>
+              <p role="status">{busy ? (savedDemo ? "Loading saved baseline…" : "Running baseline…") : "Load the electricity baseline to compare forecasts with observed demand."}</p>
               {error && <p role="alert">{error}</p>}
-              <a className="button button-primary" href="#dataset">Go to Dataset</a>
+              <button className="button button-primary" type="button" onClick={() => void runBaseline()} disabled={busy}>
+                {error ? "Retry baseline" : "Load baseline"}
+              </button>
             </section>
           </>
         )}
+        <footer className="product-footer" aria-label="Demo resources">
+          <a href="#dataset">Demo overview</a>
+          <a href="#methodology">Methodology and limitations</a>
+          {view !== "explore" && <a href="#explore">Scenario explorer</a>}
+        </footer>
       </main>
     </div>
   );

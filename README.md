@@ -2,101 +2,103 @@
 
 **Break your forecasts before reality does.**
 
-GhostForecast is a forecast reliability platform for a solo AWS Kiroween 2026 Frankenstein entry. It pairs chronological backtesting with controlled stress scenarios so a forecaster can see where a model's accuracy and uncertainty estimates deteriorate.
+GhostForecast is a forecast reliability lab for analysts who need to know how their forecasts behave when demand jumps or recent measurements disappear. It backtests four models, tests controlled disruptions, and makes every comparison inspectable down to one fold and one forecast lead.
 
-## Project status
+The [hosted electricity demo](https://ghostforecast-demo.onrender.com/) runs a previously published build. The Docker quickstart below runs the release in this checkout. No account or API key is needed for the demo.
 
-The first feature runs **one electricity series → Seasonal Naive → rolling-origin evaluation → MAE → FastAPI → browser**. Open Dataset and choose **Run baseline**. Backtest opens with the pooled result and the latest daily fold. Then open **Stress test** to run an outcome shock on the scoring target or rerun forecasts under a historical input outage. See the [baseline spec](.kiro/specs/baseline-forecasting/requirements.md), [outcome shock spec](.kiro/specs/outcome-shock/design.md), and [historical outage spec](.kiro/specs/historical-outage/design.md).
+![GhostForecast guided backtest showing model controls, MAE and a forecast chart](docs/images/backtest.png)
 
-## Local setup
+## Take the guided demo
 
-From the `GhostForecast` root in PowerShell, install the project-local dependencies.
+1. **Dataset** — Review the pinned New England demand series and select **Start guided demo**.
+2. **Backtest** — Compare weekly Seasonal Naive, AutoETS, AutoARIMA and LightGBM. Pick a daily fold to see observed and forecast demand.
+3. **Stress test** — Run the +25% outcome shock. Compare the clean and stressed errors, then switch to a historical outage to see how losing inputs changes forecasts.
+4. **Survival matrix** — Compare presets and switch from MAE to coverage. Open a cell to inspect exact scored values.
+5. **Investigator** — Choose a question or recommendation priority and follow the evidence links. The default uses deterministic statistical rules.
+6. **Scenario explorer** — Try “Increase targets by 15% on leads 7–12.” Review the structured preview and confirm before scoring.
+
+![Mobile stress test showing severity, affected forecast leads, and the scoring target](docs/images/stress-mobile.png)
+
+| Mode | Data and execution |
+| --- | --- |
+| Precomputed demo | A verified New England demand benchmark. Reads saved forecasts and intervals with no model fitting. |
+| Scenario Explorer | Scores confirmed exploratory shocks on saved forecasts. The live profile also supports historical-input outage refits. Exploratory results have their own matrix and Investigator. |
+| Live CSV analysis | The optional combined Docker profile fits Seasonal Naive and LightGBM on a bounded hourly CSV. See [input requirements and privacy](docs/CUSTOM_ANALYSIS.md). |
+
+## Verified electricity benchmark
+
+The final evaluation scores 28 daily UTC origins and 24 forecast leads per origin, or 672 targets per model and scenario.
+
+| Finding | Evidence |
+| --- | --- |
+| **AutoARIMA led clean accuracy**, with 707.02 MW MAE. In the recent six-hour input outage it reached 2,026.76 MW MAE, and empirical coverage fell from 86.16% to 38.39%. | [Clean evidence](https://ghostforecast-demo.onrender.com/#survival?model=auto_arima&scenario=clean) · [Outage evidence](https://ghostforecast-demo.onrender.com/#survival?model=auto_arima&scenario=outage_recent_6h&metric=coverage) |
+| **AutoETS improved 27.01% from its own clean MAE** under the +25% outcome shock. Its stressed MAE was still 1,822.39 MW, compared with AutoARIMA’s 1,401.23 MW. | [AutoETS evidence](https://ghostforecast-demo.onrender.com/#survival?model=auto_ets&scenario=outcome_25) · [AutoARIMA evidence](https://ghostforecast-demo.onrender.com/#survival?model=auto_arima&scenario=outcome_25) |
+| **LightGBM had the lowest worst-case MAE** of the four models across five frozen nonzero presets, at 1,711.61 MW. | [Worst-case cell](https://ghostforecast-demo.onrender.com/#survival?model=lightgbm&scenario=outage_recent_6h) |
+
+Values above are rounded from the checked-in [verified archive](release/demo-v1.zip). They describe this benchmark and these perturbations.
+
+## Run locally
+
+Use Docker with Compose v2. From the repository root, set the digest from the checked-in release checksum.
+
+```powershell
+$env:DEMO_BUNDLE_SHA256 = (Get-Content release/demo-v1.sha256 -Raw).Trim()
+docker compose up --build -d --wait
+```
+
+```bash
+export DEMO_BUNDLE_SHA256="$(tr -d '\r\n' < release/demo-v1.sha256)"
+docker compose up --build -d --wait
+```
+
+Open [localhost:8080](http://127.0.0.1:8080/) and select **Start guided demo**. Health is at [`/api/health`](http://127.0.0.1:8080/api/health). Run `docker compose down` when finished. To run the combined profile, use `docker compose -f compose.live.yaml up --build -d --wait` with the same digest and stop the default profile first. [Deployment and rollback](docs/DEPLOYMENT.md)
+
+For source development on Windows, use Python 3.12 and Node 24. Install the development and forecasting extras in a local virtual environment.
 
 ```powershell
 python -m venv .venv
-.\.venv\Scripts\python.exe -m pip install -c backend/requirements-win-py312.txt -e './backend[dev]'
+.\.venv\Scripts\python.exe -m pip install -c backend/requirements-win-py312.txt -e './backend[dev,forecast]'
 npm.cmd ci --prefix frontend
 ```
 
-Run the backend and frontend in separate terminals, both from the repository root.
+Run the following in separate terminals from the repository root. Open [Vite](http://127.0.0.1:5173/). The development server can fit missing local benchmark artifacts. To see the complete saved benchmark immediately, use Docker. [Fixture preparation and benchmark commands](docs/DEPLOYMENT.md#prepare-or-obtain-the-release-bundle)
 
 ```powershell
 .\.venv\Scripts\python.exe -m uvicorn ghostforecast.api:app --host 127.0.0.1 --port 8000 --reload
 npm.cmd run dev --prefix frontend
 ```
 
-Open [the local app](http://127.0.0.1:5173). **Run baseline** loads Seasonal Naive through Vite and starts the challenger evaluations. `GET /api/health` checks backend liveness independently of the data. To change the API address, copy `frontend/.env.example` to `frontend/.env.local` and update `GHOSTFORECAST_API_TARGET`. The default setup binds both servers to loopback.
-
-**Run stress test** scores the selected preset for all four models. Version 1 freezes the choices at 0%, +10%, and +25% on leads 7–12. Observations and forecasts stay fixed. The API returns separate simulated scoring targets and paired clean and stressed MAE. Signed mean error is forecast minus scoring target, in MW.
-
-Backtest and Stress test compare Seasonal Naive, AutoETS, AutoARIMA, and LightGBM. The app uses the per-model routes under `/api/v1/demo/models/`, while the original Seasonal Naive routes remain available. Classical challenger fits can take several minutes. Generate the benchmark once from the pinned fixture before a live demo to reuse the recorded runtimes and computed forecasts from `artifacts/model-runs-v1/`.
-
 ```powershell
-.\.venv\Scripts\python.exe scripts/evaluate_model_benchmark.py
-.\.venv\Scripts\python.exe scripts/evaluate_model_benchmark.py --outage none --outage recent_6h --outage recent_24h --outage weekly_reference_24h
-```
-
-The [classical challenger settings](.kiro/specs/classical-models/design.md) and [LightGBM protocol](.kiro/specs/lightgbm/design.md) were frozen before evaluation. The command and API share a cache. An unavailable model remains visible with the failed issue and number of completed scores.
-
-Open **Survival matrix** to inspect the saved four-model benchmark, the five nonzero presets and the two zero-stress controls. Choose a metric or open a cell for fold-level evidence and the matching Seasonal Naive comparison. The matrix and evidence endpoints only read saved forecast runs. Outcome shock scores can be derived immediately from saved clean forecasts. Use the benchmark commands above to prepare missing fits and refresh the matrix afterward. The two zero-stress controls appear in the grid and are excluded from robustness summaries.
-
-Prepare the separate clean calibration fits with the command below. It caches calibration records locally and reports interval metrics from saved final forecasts. The first calibration for the classical models can take several minutes. Then choose **Show nominal 90% interval** on a forecast chart or **Empirical coverage** and **Mean Winkler score** in the survival matrix. The [calibration protocol](.kiro/specs/conformal/design.md) defines the earlier rolling origins, finite-sample rank and coverage limits.
-
-```powershell
-.\.venv\Scripts\python.exe scripts/calibrate_demo.py --report
-```
-
-Open **Investigator** to audit the saved benchmark by model, scenario, and recommendation priority. The deterministic summary links each finding to the matching Survival matrix evidence. See the [Investigator guide](docs/INVESTIGATOR.md) for the ranking rules and optional provider boundary.
-
-Choose **Explore a custom scenario** to preview and confirm an outcome shock on saved forecasts. The live CSV workspace also supports recent input outages. Exploratory results have their own matrix and Investigator evidence. [Scenario examples and API](docs/SCENARIO_EXPLORER.md)
-
-Run the checks from the repository root.
-
-```powershell
-.\.venv\Scripts\python.exe -m pip check
-.\.venv\Scripts\python.exe -m pytest backend
+.\.venv\Scripts\python.exe -m pytest backend deployment/tests
 npm.cmd run build --prefix frontend
 ```
 
-The [handoff](docs/HANDOFF.md) records the verified versions and remaining work. Install `./backend[dev,forecast]` with the same constraints when verifying or implementing the optional forecasting stack.
+## Architecture
 
-## Production demo
+```text
+Pinned EIA-930 observations
+  → chronological fits and earlier interval calibration
+  → verified benchmark archive
+  → Python ASGI API and deterministic Investigator
+  → React + TypeScript evidence views and Plotly charts
 
-The [deployment guide](docs/DEPLOYMENT.md) covers the verified release archive, clean Docker build, local startup, hosted settings and low-cost hosting options. The production container serves the compiled frontend and saved API responses without fitting models. Refresh the release archive when the verified benchmark artifacts change.
-
-The [Render Free walkthrough](docs/DEPLOYMENT.md#deploy-on-render-free) uses the checked-in Blueprint and verified demo bundle. The hosted experience replays the pinned electricity benchmark.
-
-## Custom analysis
-
-The [local custom analysis guide](docs/CUSTOM_ANALYSIS.md) describes the opt-in CSV workflow, supported hourly format, chronological calibration and evaluation, and the separate constrained Docker service.
-
-Use the [combined production profile](docs/DEPLOYMENT.md#combined-production-image) to serve the electricity demo, Investigator and live analysis together. The default Docker target remains the demo-only rollback.
-
-## Electricity demo data
-
-The local fixture is 4,033 continuous hour-ending UTC observations of ISO New England demand in MW. The preparer checks the source and fixture SHA-256 values in the [provenance manifest](data/demo/electricity_isne_hourly_v1.json). The raw and prepared CSVs are ignored by Git. From a fresh checkout, recreate the fixture and verify it with these commands.
-
-```powershell
-New-Item -ItemType Directory -Path data/raw -Force
-curl.exe --fail --location 'https://www.eia.gov/electricity/gridmonitor/sixMonthFiles/EIA930_BALANCE_2024_Jul_Dec.csv' --output data/raw/EIA930_BALANCE_2024_Jul_Dec.csv
-python scripts/prepare_electricity.py
-python scripts/prepare_electricity.py --check
+Confirmed scenario → validated schema → scoring on saved forecasts
+Optional live service → session-isolated CSV job → bounded fit and scoring
 ```
 
-Source attribution is U.S. Energy Information Administration, Hourly Electric Grid Monitor, Form EIA-930 July–December 2024 Balance CSV, retrieved 29 November 2026. If EIA revises the download, the preparer will reject its hash. Verify provenance before changing the pinned revision. The experiment models a one-hour release lag and uses a retrospective snapshot that can include later revisions. [EIA source documentation](https://www.eia.gov/electricity/930-content/about.html)
+FastAPI supports development and live requests. The lightweight production demo uses Starlette and Uvicorn without estimator dependencies. The shared statistical contracts keep outcome shocks and input outages distinct. [Architecture](docs/ARCHITECTURE.md) · [Scenario Explorer schema](docs/SCENARIO_EXPLORER.md) · [Investigator](docs/INVESTIGATOR.md)
 
-## Project documents
+## Methodology and limitations
 
-| File | What it covers |
-| --- | --- |
-| [AGENTS.md](AGENTS.md) | Implementation rules and handoff |
-| [PRD](docs/PRD.md) | User workflow, release scope, and acceptance criteria |
-| [Architecture](docs/ARCHITECTURE.md) | Repository layout, data contract, API, and component boundaries |
-| [Statistical methods](docs/STATISTICAL_METHODS.md) | Backtest, stress protocols, intervals, and comparison rules |
-| [Roadmap](docs/ROADMAP.md) | Implementation order, demo priorities, and open decisions |
-| [UI and UX](docs/UI_UX.md) | Screen plans, visual system, and statistical review |
-| [Kiro handoff](docs/HANDOFF.md) | Verification and first implementation tasks |
+- **MAE** is the mean size of the forecast error, in original units. **Degradation** is its percentage change from the same model’s clean MAE, with a 25% deterioration tolerance.
+- **Coverage** is the observed fraction of targets inside predicted intervals. **Winkler score** penalizes interval width and misses. Read both at the same nominal coverage and on matched targets.
+- The rolling-origin fits use data available before each issue. Intervals calibrate on separate earlier residuals. The benchmark uses a retrospective EIA-930 snapshot with an assumed one-hour publication lag. Historical revisions may be present.
+- Outcome shocks alter only the evaluation targets in the selected window. Historical outages alter only available inputs and refit before scoring on unchanged observations. Time dependence and shifts weaken conformal guarantees. These stress tests provide conditional evidence without estimating real-world event probabilities or causal effects.
 
-## Hackathon handoff
+Data source: U.S. Energy Information Administration, Hourly Electric Grid Monitor, Form EIA-930 July–December 2024 Balance CSV, retrieved 29 November 2026. [Dataset provenance](data/demo/electricity_isne_hourly_v1.json) · [Statistical protocol](docs/STATISTICAL_METHODS.md)
 
-The published deadline is **4 December 2026, 2:00 p.m. PST** (**5 December, 6:00 a.m. MYT**). The submission calls for a working app, a public open-source GitHub repo with genuine `.kiro/` evidence, a public YouTube demo under three minutes, and a description of how Kiro was used. The owner controls publication, licensing, and any spending decisions. [Kiroween 2026 official rules](https://kiroween.devpost.com/rules)
+## Attribution and submission
+
+GhostForecast is Steve’s solo project for Kiroween 2026’s Frankenstein category. Codex implemented and verified the work recorded here, including the tracked specs and steering. The presence of those files does not establish Kiro usage. The Investigator is deterministic, and the optional provider interfaces ship without an active LLM integration.
+
+[Submission readiness](docs/SUBMISSION.md) · [Design system](docs/DESIGN_SYSTEM.md) · [MIT license](LICENSE)

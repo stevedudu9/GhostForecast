@@ -1,3 +1,4 @@
+import type { ReactNode } from "react";
 import type { BaselineRun, ModelId } from "../../api/baseline";
 import type { EvaluatedModel, ModelEntries } from "../../api/modelComparison";
 import FoldPicker from "./FoldPicker";
@@ -16,6 +17,7 @@ export default function Backtest({ baseline, entries, model, setModel, retry, fo
 }) {
   const selected = entries[model];
   const run = selected?.kind === "loaded" ? selected.result.run : null;
+  const comparison = <ModelComparison kind="clean" entries={entries} retry={retry} />;
   return (
     <>
       <header className="screen-heading backtest-heading">
@@ -28,22 +30,23 @@ export default function Backtest({ baseline, entries, model, setModel, retry, fo
           <dl><div><dt>Horizon</dt><dd>{baseline.config.horizon_hours} hours</dd></div></dl>
         </div>
       </header>
-      <p className="backtest-method">Retrospective snapshot · assumed {baseline.config.availability_lag_hours}-hour publication lag. Original release vintages are unavailable.</p>
-      <ModelComparison kind="clean" entries={entries} retry={retry} />
-      {run ? <BacktestEvidence run={run} foldIndex={foldIndex} setFoldIndex={setFoldIndex} /> : (
+      <p className="backtest-method">Retrospective snapshot · assumed {baseline.config.availability_lag_hours}-hour publication lag. Original release vintages are unavailable. <a href="#methodology">Metric guide</a></p>
+      {run ? <BacktestEvidence run={run} foldIndex={foldIndex} setFoldIndex={setFoldIndex} comparison={comparison} /> : <>
+        {comparison}
         <section className="panel empty-backtest" aria-label="Selected model result">
-          <p role="status">{selected?.kind === "running" ? "The selected model is still fitting." : selected?.kind === "error"
+          <p role="status">{selected?.kind === "running" ? "Preparing the selected model’s result…" : selected?.kind === "error"
             ? selected.message : failureInfo(selected?.kind === "loaded" ? selected.result.execution : undefined)}</p>
         </section>
-      )}
+      </>}
     </>
   );
 }
 
-function BacktestEvidence({ run, foldIndex, setFoldIndex }: {
+function BacktestEvidence({ run, foldIndex, setFoldIndex, comparison }: {
   run: BaselineRun;
   foldIndex: number;
   setFoldIndex: (index: number) => void;
+  comparison: ReactNode;
 }) {
   const fold = run.folds[foldIndex];
   const firstIssue = run.folds[0].issue_at;
@@ -77,6 +80,8 @@ function BacktestEvidence({ run, foldIndex, setFoldIndex }: {
 
       <ForecastChart key={`${run.run_id}:${fold.issue_at}`} fold={fold} unit={run.dataset.unit}
         intervals={{ model: run.config.model_id, scenarioId: "clean", pointRunId: run.run_id }} />
+
+      {comparison}
 
       <details open className="panel exact-values">
         <summary>Exact values <span>Fold {foldIndex + 1}</span></summary>

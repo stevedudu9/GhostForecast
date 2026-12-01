@@ -6,6 +6,8 @@ This plan follows the [PRD](PRD.md), [architecture](ARCHITECTURE.md), [statistic
 
 The [Scenario explorer](SCENARIO_EXPLORER.md) pairs an editable instruction with a structured confirmation panel before showing separate matrix and audit evidence.
 
+Dataset opens with a short statement of purpose and a guided demo action. The guide gives one instruction per screen from Dataset through Scenario Explorer. Benchmark findings use the verified matrix response and link directly to model-by-scenario evidence. A shared methodology page explains MAE, degradation, coverage, Winkler score, and evaluation limitations. [Submission walk-through](SUBMISSION.md#recording-outline)
+
 ## Visual references
 
 | Reference | Visual direction to carry forward |
