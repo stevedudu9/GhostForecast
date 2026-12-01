@@ -19,6 +19,9 @@ from ghostforecast.comparison import DemoModelResults, score_shock
 from ghostforecast.data import DEMO_DIRECTORY, DemoDataError, load_demo_dataset
 from ghostforecast.models import ModelId
 from ghostforecast.survival import SCENARIO_BY_ID, build_survival_matrix, survival_evidence, survival_intervals
+from ghostforecast.vulnerability import (
+    DEFAULT_INCLUDE_INTERVALS, DEFAULT_MODEL_IDS, DEFAULT_SEVERITY_GRID, DEFAULT_WINDOW_GRID,
+)
 
 RUNTIME_BASE = "/api/v1/demo"
 ROOT = Path(__file__).resolve().parents[1]
@@ -109,6 +112,16 @@ def build_payloads(dataset_dir: Path, artifact_dir: Path) -> dict[str, bytes]:
         for model, values in matrix.uncertainty.items()
     }
     save_response("/survival", replace(matrix, rows=rows, uncertainty=uncertainty))
+
+    # Vulnerability search defaults (GET endpoint, served as a static response).
+    defaults_payload = {
+        "severity_grid": list(DEFAULT_SEVERITY_GRID),
+        "window_grid": [(w[0], w[1]) for w in DEFAULT_WINDOW_GRID],
+        "default_model_ids": [mid.value for mid in DEFAULT_MODEL_IDS],
+        "include_intervals": DEFAULT_INCLUDE_INTERVALS,
+    }
+    payloads[response_name(f"{RUNTIME_BASE}/vulnerability-search/defaults")] = json.dumps(defaults_payload).encode()
+
     manifest = {
         "schema_version": SCHEMA_VERSION,
         "protocols": PROTOCOLS,

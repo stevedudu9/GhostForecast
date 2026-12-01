@@ -53,6 +53,7 @@ def routes() -> dict[str, tuple[str, tuple[str, ...]] | None]:
         f"{base}/baseline": None,
         f"{base}/outcome-shock": ("severity_percent", SEVERITIES),
         f"{base}/survival": None,
+        f"{base}/vulnerability-search/defaults": None,
     }
     for model in MODELS:
         prefix = f"{base}/models/{model}"

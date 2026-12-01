@@ -303,9 +303,159 @@ def _interval_text(cell: Evidence, unit: str) -> str:
     )
 
 
+def _vulnerability_findings_from_search(result: object, unit: str) -> list[Finding]:
+    """Build Investigator findings from a VulnerabilitySearchResult.
+
+    All numerical values come from the computed result object; no constants are
+    embedded in the text.  Exploratory cells are labelled "exploratory" and
+    frozen preset cells are labelled "frozen benchmark".
+    """
+    # Import here to avoid circular imports at module load time.
+    from .vulnerability import VulnerabilitySearchResult, ThresholdFinding, VulnerabilityCell  # noqa: PLC0415
+
+    if not isinstance(result, VulnerabilitySearchResult):
+        return [_finding(
+            "vuln-no-data",
+            "Vulnerability search not run",
+            "Run a vulnerability search from the Vulnerability panel to populate this finding.",
+            kind="unavailable",
+        )]
+
+    findings: list[Finding] = []
+    search_id = result.search_id
+    n_sev = result.grid_shape.severity_count
+    n_win = result.grid_shape.window_count
+    n_cells = result.grid_shape.cell_count
+
+    # --- Overall grid description ---
+    findings.append(_finding(
+        "vuln-grid",
+        "Tested parameter grid",
+        (
+            f"The search evaluated {n_cells:,} cells "
+            f"({n_sev} {'severity' if n_sev == 1 else 'severities'} × "
+            f"{n_win} {'window' if n_win == 1 else 'windows'}) "
+            f"across {len(result.threshold_findings)} "
+            f"{'model' if len(result.threshold_findings) == 1 else 'models'}. "
+            f"Results labelled exploratory are outside the frozen benchmark grid. "
+            f"Results labelled frozen benchmark reproduce a preset cell exactly. "
+            f"This is empirical sensitivity under a specified simulation. "
+            f"Search ID: {search_id[:16]}…"
+        ),
+        kind="observed",
+    ))
+
+    # --- Per-model threshold findings ---
+    for tf in result.threshold_findings:
+        model_cells = [c for c in result.cells if c.model_id == tf.model_id]
+        model_label = tf.model_id.value
+
+        # Largest degradation across the grid
+        if tf.max_degradation_percent is not None:
+            worst_cells = [
+                c for c in model_cells
+                if c.degradation_percent is not None
+                and abs(c.degradation_percent - tf.max_degradation_percent) < 1e-9
+            ]
+            if worst_cells:
+                wc = worst_cells[0]
+                preset_label = "frozen benchmark" if wc.is_frozen_preset else "exploratory"
+                findings.append(_finding(
+                    f"vuln-worst-{tf.model_id.value}",
+                    f"{model_label} · Largest relative deterioration",
+                    (
+                        f"Relative degradation {tf.max_degradation_percent:+,.2f}% "
+                        f"at severity {wc.severity_percent}%, leads {wc.first_lead}–{wc.last_lead} "
+                        f"({preset_label}). "
+                        f"Stressed MAE {wc.stressed_mae_mw:,.2f} {unit}, "
+                        f"clean MAE {wc.clean_mae_mw:,.2f} {unit}, "
+                        f"over {wc.score_count:,} scores. "
+                        f"Compare absolute MAE separately when choosing a model."
+                    ),
+                    kind="observed",
+                ))
+
+        # MAE breach summary
+        if tf.min_breach_severity is not None:
+            breach_windows = sorted({(c.first_lead, c.last_lead) for c in tf.breach_cells})
+            win_text = "; ".join(f"leads {f}–{l}" for f, l in breach_windows)
+            preset_flags = {
+                "frozen benchmark" if c.is_frozen_preset else "exploratory"
+                for c in tf.breach_cells
+            }
+            preset_note = " and ".join(sorted(preset_flags))
+            mono_note = (
+                " The pass/fail profile is non-monotone — not all higher severities breach."
+                if tf.non_monotone_mae else ""
+            )
+            all_breach_sevs = sorted({c.severity_percent for c in tf.breach_cells})
+            breach_sev_text = ", ".join(str(s) for s in all_breach_sevs)
+            findings.append(_finding(
+                f"vuln-breach-{tf.model_id.value}",
+                f"{model_label} · Smallest tested severity that breaches tolerance",
+                (
+                    f"The smallest tested severity causing stressed MAE > 1.25 × clean MAE "
+                    f"was {tf.min_breach_severity}% (all breaching severities: {breach_sev_text}%). "
+                    f"Triggered at: {win_text}. "
+                    f"These cells are labelled {preset_note}. "
+                    f"This reports the smallest tested shock in the grid, not the exact mathematical failure threshold."
+                    + mono_note
+                ),
+                kind="observed",
+            ))
+        else:
+            findings.append(_finding(
+                f"vuln-no-breach-{tf.model_id.value}",
+                f"{model_label} · No tolerance breach in tested grid",
+                (
+                    f"No cell in the tested grid exceeded stressed MAE > 1.25 × clean MAE. "
+                    + (
+                        f"Maximum relative degradation observed was {tf.max_degradation_percent:+,.2f}%."
+                        if tf.max_degradation_percent is not None else "Relative degradation data is unavailable."
+                    )
+                    + " Safety outside the tested grid cannot be inferred."
+                ),
+                kind="observed",
+            ))
+
+        # Coverage breach summary
+        if tf.min_coverage_breach_severity is not None:
+            cov_windows = sorted({(c.first_lead, c.last_lead) for c in tf.coverage_breach_cells})
+            cov_win_text = "; ".join(f"leads {f}–{l}" for f, l in cov_windows)
+            cov_preset_flags = {
+                "frozen benchmark" if c.is_frozen_preset else "exploratory"
+                for c in tf.coverage_breach_cells
+            }
+            cov_preset_note = " and ".join(sorted(cov_preset_flags))
+            findings.append(_finding(
+                f"vuln-cov-{tf.model_id.value}",
+                f"{model_label} · Smallest tested severity causing coverage deficit",
+                (
+                    f"The smallest tested severity causing coverage deficit > 0 "
+                    f"was {tf.min_coverage_breach_severity}%. "
+                    f"Triggered at: {cov_win_text}. "
+                    f"These cells are labelled {cov_preset_note}. "
+                    f"Empirical coverage is limited by temporal dependence and the small calibration sample."
+                ),
+                kind="observed",
+            ))
+        elif any(
+            c.coverage_percent is not None for c in model_cells
+        ):
+            findings.append(_finding(
+                f"vuln-cov-ok-{tf.model_id.value}",
+                f"{model_label} · No coverage deficit in tested grid",
+                "No cell in the tested grid produced a coverage deficit.",
+                kind="observed",
+            ))
+
+    return findings
+
+
 def investigate(
     matrix: dict, load_cell: Callable[[str, str], dict], query: Investigation,
     provider: ExplanationProvider | None = None, *, assumptions: tuple[str, ...] = ASSUMPTIONS,
+    vulnerability_result: object = None,
 ) -> dict:
     """Compute an audit without changing source records or including request timings."""
     scenarios = {scenario["id"]: scenario for scenario in matrix["scenarios"]}
@@ -399,7 +549,9 @@ def investigate(
                               _interval_text(cell, unit) if cell.interval else "Matching calibration or scoring evidence is unavailable.",
                               (cell,), kind="observed" if cell.interval else "unavailable") for cell in focus]
     if query.question == "vulnerability":
-        if relative:
+        if vulnerability_result is not None:
+            diagnosis = _vulnerability_findings_from_search(vulnerability_result, unit)
+        elif relative:
             largest = max(change for change, _ in relative)
             peaks = [cell for change, cell in relative if change == largest]
             scope = "Largest observed relative degradation" if largest > 0 else "No increase among available relative scores"

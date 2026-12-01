@@ -46,19 +46,20 @@ function FindingCard({ finding, evidence }: { finding: InvestigationFinding; evi
   </article>;
 }
 
-function initialSelection(): Partial<Investigation> {
+function initialSelection(): Partial<Investigation> & { search_id?: string } {
   const params = new URLSearchParams(window.location.hash.split("?")[1]);
   const model = params.get("model");
   const scenario = params.get("scenario");
-  if (!model || !scenario) return {};
+  const search_id = params.get("search_id") ?? undefined;
+  if (!model || !scenario) return { search_id };
   const question = params.get("question") as Investigation["question"] | null;
   const priority = params.get("priority") as Investigation["priority"] | null;
   return { model: model as Investigation["model"], scenario,
-    question: question ?? "model_failure", priority: priority ?? "scenario" };
+    question: question ?? "model_failure", priority: priority ?? "scenario", search_id };
 }
 
 export default function Investigator() {
-  const [requested, setRequested] = useState(initialSelection);
+  const [requested, setRequested] = useState<Partial<Investigation> & { search_id?: string }>(initialSelection);
   const [selection, setSelection] = useState<Investigation | null>(null);
   const [report, setReport] = useState<InvestigationReport | null>(null);
   const [error, setError] = useState<string | null>(null);

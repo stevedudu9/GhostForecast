@@ -147,7 +147,7 @@ def test_all_production_responses_match_the_existing_api(payloads, extracted, st
                 assert public.content == payloads[response_name(path, query)], url
                 assert without_clock_fields(public.json()) == without_clock_fields(live.json()), url
                 count += 1
-        assert count == 101
+        assert count == 102
 
 
 def test_investigator_reads_the_pinned_production_archive(static, tmp_path):

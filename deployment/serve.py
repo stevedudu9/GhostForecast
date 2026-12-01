@@ -22,7 +22,6 @@ from starlette.staticfiles import StaticFiles
 from ghostforecast.investigator import PATH, ExplanationProvider, InvalidInvestigation, investigate, parse_investigation
 from ghostforecast.scenario_compiler import ScenarioProvider
 from ghostforecast.scenario_http import DEMO_PATHS, SavedScenarioAPI
-
 from .bundle import MODELS, SCENARIOS, BundleError, parse_object, response_name, routes, verify_directory
 
 LOGGER = logging.getLogger("uvicorn.error")
@@ -47,6 +46,8 @@ CUSTOM_ROUTES = {
     f"{CUSTOM_PREFIX}/exploration/preview": ["POST"],
     f"{CUSTOM_PREFIX}/exploration/run": ["POST"],
 }
+VULNERABILITY_SEARCH_PATH = "/api/v1/demo/vulnerability-search"
+VULNERABILITY_DEFAULTS_PATH = "/api/v1/demo/vulnerability-search/defaults"
 
 
 @dataclass(frozen=True)
@@ -92,6 +93,14 @@ def create_app(
             return await scenarios.handle(request, lambda: request.app.state.investigator_matrix, read_saved)
         except HTTPException as exc:
             return error(exc.status_code, "SCENARIO_REQUEST", exc.detail)
+
+    async def vulnerability_search(request: Request):
+        """Route vulnerability search POST to the FastAPI app (live mode) or return 503."""
+        # In demo-only mode there is no FastAPI app mounted, so the endpoint is unavailable.
+        # In live mode this route is shadowed by the FastAPI mount.
+        return error(503, "DEMO_UNAVAILABLE",
+                     "The vulnerability search requires the live server. Run scripts/prepare_release.py to build a bundle, "
+                     "then start the server with VITE_GHOSTFORECAST_DEMO_MODE unset.")
 
     def investigator(request: Request):
         try:
@@ -140,6 +149,7 @@ def create_app(
             Route("/api/health", health, methods=METHODS),
             Route(PATH, investigator, methods=METHODS),
             *(Route(path, explore, methods=["POST"]) for path in DEMO_PATHS),
+            Route(VULNERABILITY_SEARCH_PATH, vulnerability_search, methods=["POST"]),
             *([Mount(CUSTOM_PREFIX, app=custom_app)] if custom_app is not None else []),
             Route("/api", demo, methods=METHODS),
             Route("/api/{remaining:path}", demo, methods=METHODS),
@@ -158,6 +168,10 @@ def create_app(
         query = request.scope["query_string"]
         body_size = request.headers.get("content-length", "0")
         methods = ["POST"] if request.url.path in DEMO_PATHS else CUSTOM_ROUTES.get(request.url.path, METHODS) if custom_app is not None else METHODS
+        if request.url.path == VULNERABILITY_SEARCH_PATH:
+            methods = ["POST"]
+        elif request.url.path == VULNERABILITY_DEFAULTS_PATH:
+            methods = METHODS
         if request.method not in methods:
             message = "The demo accepts GET and HEAD." if methods is METHODS else "This custom endpoint does not accept that method."
             response = error(405, "METHOD_NOT_ALLOWED", message)

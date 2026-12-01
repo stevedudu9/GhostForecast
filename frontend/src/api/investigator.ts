@@ -55,7 +55,11 @@ export type InvestigationReport = {
   evidence: Record<string, EvidenceSource>;
 };
 
-export function fetchInvestigation(selection: Partial<Investigation>, signal: AbortSignal): Promise<InvestigationReport> {
-  const query = new URLSearchParams(selection).toString();
+export function fetchInvestigation(selection: Partial<Investigation> & { search_id?: string }, signal: AbortSignal): Promise<InvestigationReport> {
+  const params: Record<string, string> = {};
+  for (const [k, v] of Object.entries(selection)) {
+    if (v !== undefined) params[k] = String(v);
+  }
+  const query = new URLSearchParams(params).toString();
   return fetchDemoResult(`/api/v1/demo/investigator${query ? `?${query}` : ""}`, "Investigator report", signal);
 }

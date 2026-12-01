@@ -102,3 +102,24 @@ Data source: U.S. Energy Information Administration, Hourly Electric Grid Monito
 GhostForecast is Steve’s solo project for Kiroween 2026’s Frankenstein category. Codex implemented and verified the work recorded here, including the tracked specs and steering. The presence of those files does not establish Kiro usage. The Investigator is deterministic, and the optional provider interfaces ship without an active LLM integration.
 
 [Submission readiness](docs/SUBMISSION.md) · [Design system](docs/DESIGN_SYSTEM.md) · [MIT license](LICENSE)
+
+## Vulnerability search (Kiro milestone)
+
+Navigate to **Vulnerability** to scan a parameter grid of outcome-shock magnitudes and lead windows against all four saved models. The search scores every cell, identifies the smallest tested shock that exceeds each model's deterioration tolerance (stressed MAE > 1.25 × clean MAE), and flags non-monotone profiles.
+
+Verified results on the pinned EIA-930 benchmark (default grid: 7 severities × 5 windows = 35 cells per model):
+
+| Model | Clean MAE (MW) | Smallest tested breach | Worst stressed MAE (MW) | Worst degradation |
+|---|---|---|---|---|
+| Seasonal Naive | 1,062.75 | 5% at leads 1–24 | 4,708.47 at 30% leads 1–24 | +343.05% |
+| AutoETS | 2,496.69 | No breach in grid | 3,001.82 at 30% leads 19–24 | +20.23% |
+| AutoARIMA | 707.02 | 5% at leads 1–24 | 4,364.07 at 30% leads 1–24 | +517.25% |
+| LightGBM | 715.48 | 5% at leads 1–24 | 4,490.43 at 30% leads 1–24 | +527.61% |
+
+The frozen benchmark preset (+10%, leads 7–12) reproduces its original results exactly for all four models (diff = 0.00e+00). No monotone violations in the default grid. All results are empirical sensitivity under a specified simulation — no causal or probabilistic claims.
+
+Coverage: all four models show a coverage deficit at severity ≥ 5% for the full 1–24 window. At severity 30% leads 1–24, empirical coverage falls below 10% for Seasonal Naive (4.0%), AutoARIMA (5.5%), and LightGBM (2.8%). AutoETS retains higher coverage (72.8%) due to its systematic overforecast pattern on leads 7–12.
+
+**Search execution time** (default grid, 4 models, with intervals): ~6.5 s mean on this machine. **Peak memory delta**: ~3 MB. The search is synchronous and stateless; it rescores saved artifacts without fitting.
+
+Kiro authored this feature. The release candidate at `3b9edb4` was developed by Codex.

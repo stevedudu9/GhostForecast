@@ -76,3 +76,31 @@
   .finding-list { gap: 8px; }
   .demo-intro h1 br { display: none; }
 }
+
+/* ---------------------------------------------------------------------------
+   Vulnerability search panel (Kiro milestone)
+   --------------------------------------------------------------------------- */
+.vuln-form { display: grid; gap: 16px; margin-bottom: 20px; }
+.vuln-field { display: flex; flex-direction: column; gap: 4px; }
+.vuln-field input[type="text"] { font-size: .95rem; padding: 6px 10px; border: 1px solid var(--outline); background: var(--surface); color: var(--fg); border-radius: 4px; }
+.vuln-toggle { flex-direction: row; align-items: center; gap: 8px; }
+.vuln-inline-error { margin-top: 4px; padding: 4px 8px; font-size: .85rem; }
+.vuln-errors { padding: 8px 12px; }
+.vuln-grid-table { border-collapse: collapse; font-size: .9rem; white-space: nowrap; }
+.vuln-grid-table th, .vuln-grid-table td { border: 1px solid var(--outline); padding: 5px 10px; text-align: right; }
+.vuln-grid-table th { font-weight: 700; text-align: center; background: var(--surface); }
+.vuln-cell { display: inline-block; }
+.vuln-cell-frozen { background: color-mix(in srgb, var(--amber) 18%, transparent); }
+.vuln-cell-breach { background: color-mix(in srgb, #ef4444 20%, transparent); color: #b91c1c; font-weight: 700; }
+.vuln-cell-ok { background: color-mix(in srgb, #22c55e 15%, transparent); }
+.vuln-legend { font-size: .8rem; color: var(--secondary); margin-top: 8px; }
+.vuln-finding { margin-bottom: 14px; }
+.vuln-finding h3 { font-size: 1rem; font-weight: 700; margin-bottom: 6px; }
+.vuln-breach-found strong { color: #b91c1c; }
+.vuln-no-breach { color: var(--secondary); }
+.vuln-non-monotone { color: var(--amber); font-size: .85rem; }
+.vuln-breach-cells { margin-top: 8px; font-size: .88rem; }
+.vuln-breach-cells ul { margin: 6px 0 0 16px; }
+.vuln-breach-cells li { margin-bottom: 4px; }
+.vuln-cov-breach strong { color: #1d4ed8; }
+.vuln-disclaimer { font-size: .82rem; margin-top: 8px; }

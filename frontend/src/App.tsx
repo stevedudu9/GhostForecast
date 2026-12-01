@@ -9,10 +9,11 @@ import { DemoGuide, Methodology } from "./features/demo/DemoGuide";
 import Investigator from "./features/demo/Investigator";
 import StressTest from "./features/demo/StressTest";
 import SurvivalMatrix from "./features/demo/SurvivalMatrix";
+import VulnerabilityPanel from "./features/demo/VulnerabilityPanel";
 
-const views = ["dataset", "backtest", "stress", "survival", "investigator"] as const;
+const views = ["dataset", "backtest", "stress", "survival", "investigator", "vulnerability"] as const;
 type View = (typeof views)[number] | "custom" | "explore" | "methodology";
-const titles = { dataset: "Dataset", backtest: "Backtest", stress: "Stress test", survival: "Survival matrix", investigator: "Investigator", custom: "Custom analysis", explore: "Scenario explorer", methodology: "Methodology" };
+const titles = { dataset: "Dataset", backtest: "Backtest", stress: "Stress test", survival: "Survival matrix", investigator: "Investigator", vulnerability: "Vulnerability", custom: "Custom analysis", explore: "Scenario explorer", methodology: "Methodology" };
 const customEnabled = import.meta.env.VITE_GHOSTFORECAST_CUSTOM === true;
 const savedDemo = import.meta.env.VITE_GHOSTFORECAST_DEMO_MODE === "precomputed";
 const CustomAnalysis = customEnabled ? lazy(() => import("./features/custom/CustomAnalysis")) : null;
@@ -52,6 +53,8 @@ function NavIcon({ view }: { view: View }) {
         <><rect x="3" y="4" width="18" height="16" rx="2" /><path d="M3 10h18M3 15h18M9 4v16M15 4v16" /></>
       ) : view === "investigator" ? (
         <><circle cx="10.5" cy="10.5" r="6.5" /><path d="m16 16 4 4" /></>
+      ) : view === "vulnerability" ? (
+        <><path d="M12 2L2 7l10 5 10-5-10-5zM2 17l10 5 10-5M2 12l10 5 10-5" /></>
       ) : (
         <><path d="M4 4v16h16M7 15l4-5 4 2 5-6" /><circle cx="20" cy="6" r="1.3" fill="currentColor" /></>
       )}
@@ -264,7 +267,9 @@ export default function App() {
               ? void runStress(severity, fetchShockModel, setShockGroup, false)
               : void runStress(outagePreset, fetchOutageModel, setOutageGroup, true)}
             foldIndex={foldIndex} setFoldIndex={setFoldIndex} />
-        ) : view === "survival" ? <SurvivalMatrix /> : view === "investigator" ? <Investigator /> : run ? (
+        ) : view === "survival" ? <SurvivalMatrix /> : view === "investigator" ? <Investigator /> : view === "vulnerability" ? (
+          <VulnerabilityPanel baselineLoaded={run !== null} />
+        ) : run ? (
           <Backtest baseline={run} entries={cleanEntries} model={model} setModel={setModel}
             retry={(id) => void loadChallenger(id, run)} foldIndex={foldIndex} setFoldIndex={setFoldIndex} />
         ) : (
