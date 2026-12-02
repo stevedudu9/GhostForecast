@@ -148,20 +148,21 @@ export default function ExplorationWorkspace({ reference, csv, unit = "MW", hori
     ...(reference ? ["Mask the last 6 hours of inputs"] : []),
   ];
   return <div className="custom-results">
-    <section className="panel custom-panel" aria-labelledby={`${id}-title`}>
+    <section className="panel custom-panel scenario-composer" aria-labelledby={`${id}-title`}>
       <h2 id={`${id}-title`}>Build an exploratory stress scenario</h2>
-      <p className="secondary">Results from this workspace are separate from the benchmark and its rankings.</p>
+      <p className="secondary">Write an instruction and review the parsed scenario. Results stay separate from the frozen benchmark.</p>
       <form className="scenario-form" onSubmit={(event) => { event.preventDefault(); void compile(); }}>
         <div className="custom-field">
           <label htmlFor={id}>Scenario instruction</label>
           <textarea id={id} rows={3} maxLength={240} required value={instruction} disabled={busy}
+            placeholder="Increase targets by 15% on leads 7–12" aria-describedby={`${id}-hint`}
             onChange={(event) => { setInstruction(event.target.value); setPreview(null); setError(null); }} />
-          <p className="secondary">Use one scenario. Give the severity, units, and an inclusive window within leads 1–{horizon}.
+          <p className="secondary" id={`${id}-hint`}>Give the severity, units and inclusive window within leads 1–{horizon}.
             {reference && " For an outage, give the window relative to each cutoff."}</p>
         </div>
         <div className="custom-actions" aria-label="Example instructions">
           {examples.map((example) =>
-            <button type="button" className="button" key={example} disabled={busy}
+            <button type="button" className="button scenario-example" key={example} disabled={busy}
               onClick={() => { setInstruction(example); setPreview(null); setError(null); }}>{example}</button>)}
         </div>
         {!reference && <p className="secondary">Saved electricity forecasts support outcome shocks. Historical outages require a live CSV analysis.</p>}
@@ -171,7 +172,7 @@ export default function ExplorationWorkspace({ reference, csv, unit = "MW", hori
     {error && <div className="panel custom-panel error-panel"><p role="alert">{error}</p>
       {token && <button type="button" className="button" onClick={() => { setError(null); setRetry((current) => current + 1); }}>Retry status</button>}
     </div>}
-    {preview && <section className="panel custom-panel" aria-labelledby={`${id}-preview`}>
+    {preview && <section className="panel custom-panel scenario-preview" aria-labelledby={`${id}-preview`}>
       <h2 ref={previewHeading} tabIndex={-1} id={`${id}-preview`}>Structured scenario preview</h2>
       <p className="secondary">Review the offline interpretation before running the scenario.</p>
       <ScenarioDetails scenario={preview.scenario} />

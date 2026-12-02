@@ -42,7 +42,8 @@ export function BenchFindings() {
       .catch(() => { if (!abort.signal.aborted) setStatus("error"); });
     return () => abort.abort();
   }, [attempt]);
-  const findings = [];
+  const findings: { title: string; text: string; href: string; link: string;
+    comparison?: { clean: number; outage: number; model: string } }[] = [];
   if (data) {
     const cleanLeader = data.rows.find((row) => row.model_id === data.leaders.clean?.mae[0]);
     const clean = cleanLeader?.cells.find((cell) => cell.scenario_id === "clean")?.scores;
@@ -51,7 +52,8 @@ export function BenchFindings() {
     const cleanCoverage = cleanLeader && data.uncertainty[cleanLeader.model_id]?.clean?.metrics?.coverage_percent;
     if (cleanLeader && clean && outage && outage.mae_mw > clean.mae_mw && coverage != null && cleanCoverage != null && coverage < cleanCoverage) {
       findings.push({ title: "Clean accuracy can hide outage risk",
-        text: `${cleanLeader.label} led the clean backtest at ${metric(clean.mae_mw)} MW MAE. During the six-hour input outage, its MAE rose to ${metric(outage.mae_mw)} MW and coverage fell to ${metric(coverage)}%.`,
+        text: `${cleanLeader.label} led the clean backtest. During the six-hour input outage, its interval coverage fell to ${metric(coverage)}%.`,
+        comparison: { model: cleanLeader.label, clean: clean.mae_mw, outage: outage.mae_mw },
         href: evidence(cleanLeader.model_id, "outage_recent_6h", "coverage"), link: "Inspect six-hour outage" });
     }
     const ets = data.rows.find((row) => row.model_id === "auto_ets")?.cells.find((cell) => cell.scenario_id === "outcome_25")?.scores;
@@ -74,12 +76,23 @@ export function BenchFindings() {
     }
   }
   return <section className="benchmark-highlights" aria-labelledby="findings-heading">
-    <h2 id="findings-heading">What the electricity benchmark found</h2>
+    <h2 id="findings-heading" className="ledger-title">What the electricity benchmark found</h2>
     {status === "loading" && <p className="secondary" role="status">Loading verified findings…</p>}
     {status === "error" && <div className="product-actions"><p role="status">The findings are temporarily unavailable.</p>
       <button className="button" type="button" onClick={() => { setStatus("loading"); setAttempt(attempt + 1); }}>Retry findings</button></div>}
-    {status === "ready" && (findings.length ? <ul className="finding-list">{findings.map(({ title, text, href, link }) =>
-      <li key={title}><h3>{title}</h3><p>{text}</p><a href={href}>{link}</a></li>)}</ul>
+    {status === "ready" && (findings.length ? <ul className="finding-list">{findings.map(({ title, text, href, link, comparison }) =>
+      <li key={title} className={comparison ? "lead-finding" : undefined}>
+        <h3>{title}</h3>
+        {comparison && <div className="evidence-comparison" aria-label={`${comparison.model} mean absolute error in MW`}>
+          <p className="secondary">{comparison.model} MAE <span>MW</span></p>
+          {[{ label: "Clean", value: comparison.clean }, { label: "Six-hour outage", value: comparison.outage }].map(({ label, value }) =>
+            <div key={label} className="evidence-bar-row">
+              <span>{label}</span><strong>{metric(value)}</strong>
+              <meter aria-hidden="true" min={0} max={comparison.outage} value={value} />
+            </div>)}
+        </div>}
+        <p>{text}</p><a href={href}>{link}</a>
+      </li>)}</ul>
       : <p className="secondary">Prepare the complete demo benchmark to see its verified findings.</p>)}
   </section>;
 }

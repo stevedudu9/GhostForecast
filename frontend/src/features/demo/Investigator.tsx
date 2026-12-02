@@ -73,6 +73,18 @@ export default function Investigator() {
   const submitted = useRef(false);
 
   useEffect(() => {
+    function restoreAudit() {
+      if (window.location.hash.split("?")[0] !== "#investigator") return;
+      submitted.current = false;
+      setError(null);
+      setBusy(true);
+      setRequested(initialSelection());
+    }
+    window.addEventListener("hashchange", restoreAudit);
+    return () => window.removeEventListener("hashchange", restoreAudit);
+  }, []);
+
+  useEffect(() => {
     const request = new AbortController();
     const signal = AbortSignal.any([request.signal, AbortSignal.timeout(20_000)]);
     void fetchInvestigation(requested, signal).then((result) => {
@@ -105,9 +117,10 @@ export default function Investigator() {
   }
 
   return <>
-    <header className="screen-heading"><h1 tabIndex={-1}>AI Investigator</h1>
-      <p>Audit where forecasts and prediction intervals break down in the saved electricity benchmark.</p>
+    <header className="screen-heading"><h1 tabIndex={-1}>Statistical Investigator</h1>
+      <p>Start with a finding, then follow it to the exact model, scenario or forecast fold.</p>
     </header>
+    <div className="investigator-layout">
     {report && selection && <form className="panel investigator-controls" aria-label="Configure audit" onSubmit={(event) => {
       event.preventDefault();
       submitted.current = true;
@@ -146,13 +159,15 @@ export default function Investigator() {
       {Object.keys(requested).length > 0 && <button type="button" className="button" onClick={() => run({})}>Reset audit</button>}
     </div>}
     {report && !busy && !error && <div className="investigator-results">
-      <section className="panel investigator-section" aria-labelledby="audit-answer" tabIndex={-1} ref={answer}>
+      <section className="panel investigator-section investigator-answer" aria-labelledby="audit-answer" tabIndex={-1} ref={answer}>
         <div className="investigator-answer-heading">
           <h2 id="audit-answer">{questions.find((question) => question.id === report.query.question)?.label}</h2>
           <span>{report.mode === "provider_assisted" ? "LLM-assisted summary" : "Deterministic summary"}</span>
         </div>
         {report.fallback && <p className="secondary" role="status">{report.fallback} Showing the deterministic summary.</p>}
-        {report.answer.map((finding) => <FindingCard key={finding.id} finding={finding} evidence={report.evidence} />)}
+        {report.answer.map((finding, index) => <div className={index === 0 ? "investigator-lead" : undefined} key={finding.id}>
+          <FindingCard finding={finding} evidence={report.evidence} />
+        </div>)}
       </section>
       <section className="panel investigator-section" aria-labelledby="audit-discovery">
         <h2 id="audit-discovery">Automated findings</h2>
@@ -167,5 +182,6 @@ export default function Investigator() {
         <ul className="investigator-assumptions">{report.assumptions.map((text) => <li key={text}>{text}</li>)}</ul>
       </section>
     </div>}
+    </div>
   </>;
 }

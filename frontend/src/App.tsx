@@ -11,9 +11,11 @@ import StressTest from "./features/demo/StressTest";
 import SurvivalMatrix from "./features/demo/SurvivalMatrix";
 import VulnerabilityPanel from "./features/demo/VulnerabilityPanel";
 
-const views = ["dataset", "backtest", "stress", "survival", "investigator", "vulnerability"] as const;
-type View = (typeof views)[number] | "custom" | "explore" | "methodology";
-const titles = { dataset: "Dataset", backtest: "Backtest", stress: "Stress test", survival: "Survival matrix", investigator: "Investigator", vulnerability: "Vulnerability", custom: "Custom analysis", explore: "Scenario explorer", methodology: "Methodology" };
+const views = ["dataset", "backtest", "stress", "survival", "vulnerability", "investigator", "explore"] as const;
+type View = (typeof views)[number] | "custom" | "methodology";
+const titles = { dataset: "Dataset", backtest: "Backtest", stress: "Stress test", survival: "Survival matrix", investigator: "Investigator", vulnerability: "Vulnerability search", custom: "Custom analysis", explore: "Scenario explorer", methodology: "Methodology" };
+const shortTitles = ["Data", "Backtest", "Stress", "Matrix", "Search", "Audit", "Explore"];
+const viewGroups = ["Forecast Lab", "Forecast Lab", "Stress analysis", "Stress analysis", "Stress analysis", "Evidence", "Evidence"];
 const customEnabled = import.meta.env.VITE_GHOSTFORECAST_CUSTOM === true;
 const savedDemo = import.meta.env.VITE_GHOSTFORECAST_DEMO_MODE === "precomputed";
 const CustomAnalysis = customEnabled ? lazy(() => import("./features/custom/CustomAnalysis")) : null;
@@ -36,7 +38,6 @@ const coldFitTimeout = 15 * 60_000;
 function activeView(): View {
   const fragment = window.location.hash.split("?")[0];
   if (customEnabled && fragment === "#custom") return "custom";
-  if (fragment === "#explore") return "explore";
   if (fragment === "#methodology") return "methodology";
   return views.find((view) => fragment === `#${view}`) ?? "dataset";
 }
@@ -55,6 +56,8 @@ function NavIcon({ view }: { view: View }) {
         <><circle cx="10.5" cy="10.5" r="6.5" /><path d="m16 16 4 4" /></>
       ) : view === "vulnerability" ? (
         <><path d="M12 2L2 7l10 5 10-5-10-5zM2 17l10 5 10-5M2 12l10 5 10-5" /></>
+      ) : view === "explore" ? (
+        <><path d="M4 7h16M4 17h16M9 4v6M15 14v6" /><circle cx="9" cy="7" r="2" /><circle cx="15" cy="17" r="2" /></>
       ) : (
         <><path d="M4 4v16h16M7 15l4-5 4 2 5-6" /><circle cx="20" cy="6" r="1.3" fill="currentColor" /></>
       )}
@@ -216,29 +219,35 @@ export default function App() {
       }}>Skip to main content</a>
       <aside className="sidebar">
         <div className="brand">
-          <a className="wordmark" href="#dataset">Ghost<span>Forecast</span></a>
-          <p>Electricity forecasting lab</p>
+          <a className="wordmark" href="#dataset"><span className="brand-mark" aria-hidden="true"><NavIcon view="backtest" /></span>Ghost<span>Forecast</span></a>
+          <p>The red team for forecasts</p>
         </div>
         <nav aria-label="Main navigation" className="navigation">
-          {views.map((target) => (
-            <a key={target} href={`#${target}`} aria-current={view === target ? "page" : undefined}
-              aria-label={target === "survival" || target === "investigator" || target === "vulnerability" ? titles[target] : undefined}>
-              <NavIcon view={target} />
-              {target === "survival" || target === "investigator" || target === "vulnerability"
-                ? <><span className="nav-wide">{titles[target]}</span><span className="nav-short">{target === "survival" ? "Matrix" : target === "investigator" ? "Audit" : "Search"}</span></>
-                : titles[target]}
-            </a>
+          {views.map((target, index) => (
+            <div className="nav-entry" key={target}>
+              {viewGroups[index] !== viewGroups[index - 1] && <p className="nav-group" aria-hidden="true">{viewGroups[index]}</p>}
+              <a href={`#${target}`} aria-current={view === target ? "page" : undefined}
+                aria-label={target === "investigator" ? "Investigator audit" : titles[target]} data-signature={target === "vulnerability" || undefined}>
+                <NavIcon view={target} />
+                <span className="nav-wide">{titles[target]}</span><span className="nav-short" aria-hidden="true">{shortTitles[index]}</span>
+              </a>
+            </div>
           ))}
         </nav>
+        <div className="sidebar-resources">
+          <a href="#methodology" aria-current={view === "methodology" ? "page" : undefined}>Methodology</a>
+          {customEnabled && <a href="#custom" aria-current={view === "custom" ? "page" : undefined}>Local CSV analysis</a>}
+        </div>
       </aside>
       <main id="main-content" ref={main} tabIndex={-1} className="workspace-main">
+        {view !== "dataset" && <div className="workspace-bar">
+          <p><a href="#dataset">Forecast Lab</a><span aria-hidden="true">/</span><span>{titles[view]}</span></p>
+          <span className="dataset-context">{view === "custom" ? "Local CSV workspace" : "EIA-930 · ISO New England"}</span>
+        </div>}
         {guiding && <DemoGuide view={view} onExit={() => {
           setGuiding(false);
           main.current?.querySelector("h1")?.focus();
         }} />}
-        {!guiding && (view === "stress" || view === "survival" || view === "investigator") && <p className="exploration-entry product-actions">
-          <a href="#explore">Explore a custom scenario</a><a href="#methodology">Metric guide</a>
-        </p>}
         {view === "dataset" ? (
           <Dataset run={run} busy={busy || challengersBusy || shockBusy} error={error} onRun={() => void runBaseline()} customEnabled={customEnabled}
             onGuide={() => {
@@ -252,7 +261,7 @@ export default function App() {
           <Suspense fallback={<p role="status">Opening custom analysis…</p>}><CustomAnalysis /></Suspense>
         ) : view === "explore" ? (
           <>
-            <header className="screen-heading"><h1 tabIndex={-1}>Scenario explorer</h1><p>Rescore the saved electricity forecasts with a user-defined outcome shock.</p></header>
+            <header className="screen-heading"><h1 tabIndex={-1}>Scenario explorer</h1><p>Run a what-if experiment on the saved electricity forecasts.</p></header>
             <Suspense fallback={<p role="status">Opening scenario explorer…</p>}><ExplorationWorkspace /></Suspense>
           </>
         ) : view === "stress" ? (

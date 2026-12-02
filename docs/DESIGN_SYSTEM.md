@@ -1,6 +1,6 @@
 # GhostForecast design system
 
-GhostForecast is a graphite-and-amber research workspace. Use amber for the current location, selected settings, and the primary action. On a chart, amber identifies the simulated scoring target. Quiet panels keep the forecast, comparison, and evidence legible. Attract attention through type size, placement, and contrast. A thin divider, a line pattern, or a raised panel should communicate structure or state.
+GhostForecast is a graphite-and-amber forecast intelligence terminal. The launch screen pairs the promise with a measured clean-versus-outage comparison. In the lab, a quiet navigation rail gives most of the viewport to the forecast, heatmap, or evidence under inspection. Use amber for selection, focus, and action. On the chart, amber identifies the simulated scoring target.
 
 Use the [desktop Backtest mockup](design/desktop-backtest.png) and [mobile Stress test mockup](design/mobile-stress-test.png) for layout and tone. The [corrected layouts and mockup notes](UI_UX.md#mockup-corrections) specify labels, data, and behavior. The [statistical methods](STATISTICAL_METHODS.md) define the experiment and its decision rule. All numbers in the screenshots are illustrative. Read metrics, counts, dates, series points, and comparison statuses from computed results. Read the horizon and scenario settings from the resolved run configuration.
 
@@ -8,20 +8,23 @@ Use the [desktop Backtest mockup](design/desktop-backtest.png) and [mobile Stres
 
 | Token | Hex | Use |
 | --- | --- | --- |
-| Canvas | `#11161D` | Page background, sidebar, and text on a solid amber button. |
-| Surface | `#19212B` | Chart field, metric cards, tables, and form panels. |
-| Raised surface | `#232D39` | Evidence, table headers, and neutral hover surfaces. |
-| Primary text | `#F0F2F5` | Headings, labels, and data values. |
-| Secondary text | `#AAB6C4` | Metadata, chart axes, instructional copy, and unavailable labels. |
-| Amber | `#E8B578` | Primary action, active navigation, selected control, and focus ring. Also the simulated target mark in stress charts. |
+| Canvas | `#0E131A` | Main background and text on an amber button. |
+| Navigation rail | `#101720` | Permanent desktop navigation and the mobile brand header. |
+| Surface | `#171F28` | Plot, summary cards, tables, and forms. |
+| Raised surface | `#202B37` | Lead audit finding, table header, and secondary controls. |
+| Primary text | `#F2F5F8` | Headings, labels, and data values. |
+| Secondary text | `#B4C1CD` | Metadata, axis labels, help, and unavailable states. |
+| Amber | `#FFC265` | Primary action, active navigation, focus ring, and simulated target. |
+| Forecast cyan | `#8AD4EC` | Clean forecast and interval controls. |
+| Outage indigo | `#B8B8F7` | Forecast from corrupted inputs and outage context. |
 
 | Supporting token | Hex | Use |
 | --- | --- | --- |
-| Control outline | `#718399` | Borders needed to recognize text inputs, radios, or secondary controls. |
-| Quiet rule | `#3B4653` | Decorative panel dividers and chart grid lines. Axis labels and visible controls carry the information. |
-| Selection surface | `#3C2D20` | Subtle amber tint behind a selected navigation item, scenario, or result row. |
-| Within tolerance | `#9ED5BC` on `#20372E` | Text and a check icon for a complete result within the configured tolerance. |
-| Exceeds tolerance | `#F2AAA3` on `#3D2628` | Text and a cross icon for a complete result exceeding the tolerance. Error notices use the same pair and a descriptive error label. |
+| Control outline | `#76899E` | Control and chart axis boundary. |
+| Quiet rule | `#34414E` | Surface dividers and chart grid lines. |
+| Selection surface | `#332819` | Amber-tinted selection background. |
+| Within tolerance | `#A9DDCA` on `#213731` | Search cells that remain within tolerance. |
+| Exceeds tolerance | `#FFC1B6` on `#472B2F` | Search cells that breach the configured tolerance. |
 
 Use solid surfaces, restrained tints, and 1 px separators. Keep selection, focus, and outcome distinct. A selected result can have an amber row tint and a red or green status inside it.
 
@@ -31,7 +34,8 @@ Use **Instrument Sans** with a system sans-serif fallback. Use a locally bundled
 
 | Role | Size / line height | Weight |
 | --- | --- | --- |
-| Page title | 32 / 40 px desktop, 26 / 34 px mobile | 650–700 |
+| Launch title | 42–90 px fluid | 700 |
+| Page title | 30–42 px fluid | 700 |
 | Section heading | 20 / 28 px | 600 |
 | Body and control labels | 16 / 24 px | 400–550 |
 | Metadata, table labels, and chart axes | 14 / 20 px | 400–600 |
@@ -42,12 +46,12 @@ Use grouped integers for counts, one decimal as a default for MW summaries and p
 
 ## Spacing and surfaces
 
-Use a 4 px base with 8, 12, 16, 24, 32, and 48 px steps. Use 8 px between a label and its control, 12 px between related controls, 16–24 px inside panels, and 24–32 px between major sections. Use 6 px radii for controls and 8 px for panels. Keep cards flat with a border. Use a raised surface for the active evidence panel and clear dividers between sections of a dense comparison.
+Use a 4 px base with 8, 12, 16, 24, 32, and 48 px steps. Allow 8–12 px between related controls, 14–24 px inside panels, and 24–32 px between major sections. Controls have 6 px corners and panels have 10 px corners. Use one quiet border where it bounds a form or analytical surface. In the launch findings and audit, use rules to separate adjacent entries.
 
 ## Sidebar and mobile navigation
 
-- **Desktop.** Use a 232 px left sidebar with the GhostForecast wordmark above the links. Place Dataset, Backtest, Stress test, Survival matrix, and Investigator in that order, exposing destinations as they ship. Use label and icon, with an amber leading edge and selection tint for the current link. A single navigation landmark contains the links. Mark the active destination with `aria-current="page"`.
-- **Mobile and tablet.** Keep the wordmark in the page header and a single bottom navigation. Use Dataset, Backtest, Stress test, Matrix, and Audit as visible labels. The last two accessible names include the visible label followed by the full destination. Distribute the visible links evenly and allow labels to wrap. Reserve space for the bar's actual height and the device safe area so it cannot cover content or focus.
+- **Desktop.** Use a 218 px left rail. Group Dataset and Backtest under Forecast Lab, Stress test, Survival matrix and Vulnerability search under Stress analysis, and Investigator and Scenario explorer under Evidence. Mark the active link with `aria-current="page"`. Place the active dataset in the workspace bar, and keep the model selector on the screens that use it.
+- **Mobile and tablet.** Keep the wordmark above the content and the seven routes in a single bottom navigation. Short names fit narrow screens. Give each destination a meaningful accessible label, and reserve the bar height and safe area in the layout.
 - Use view links with browser Back/Forward. Preserve the inspected result when moving between Stress test, matrix, and audit. On view change, move focus to the destination heading. Include a **Skip to main content** link before navigation.
 
 ## Buttons and inputs
@@ -75,9 +79,9 @@ Use one responsive Plotly component with a flat graphite plot, light labels, and
 | Series or annotation | Style and label |
 | --- | --- |
 | Observed demand | `#E5ECF4`, solid line, **Observed demand**. |
-| Clean or unchanged forecast | `#79D4D1`, dashed line, **Forecast** or **Clean forecast** when a stressed forecast is also shown. |
-| Simulated scoring target | `#E8B578`, dotted line with markers, **Simulated scoring target**. Label the six affected hour endings and use a faint band or boundary when severity is positive. |
-| Forecast from corrupted inputs | `#C5ACF2`, dash-dot line, **Forecast from corrupted inputs**. The scored view keeps the observed targets. An **Available history** view locates the affected input window. |
+| Clean or unchanged forecast | `#8AD4EC`, dashed line, **Forecast** or **Clean forecast** when a stressed forecast is also shown. |
+| Simulated scoring target | `#FFC265`, dotted line with markers, **Simulated scoring target**. Label the six affected hour endings and use a faint band or boundary when severity is positive. |
+| Forecast from corrupted inputs | `#B8B8F7`, dash-dot line, **Forecast from corrupted inputs**. The scored view keeps the observed targets. An **Available history** view locates the affected input window. |
 | Interval and issue marker | Use a translucent forecast-tinted interval with a visible boundary and label **Nominal 90% interval** when available. Use a separate vertical rule and text for issue time. Report measured coverage and mean width with their scope. |
 
 Use an external legend or simple accessible controls for trace visibility, a visible **Reset view** control, and a unified tooltip with UTC time and units. **Show exact values** makes the same quantities available in a semantic HTML table without relying on hover, drawing a box, or pinch gestures. On phones, simplify tick labels and preserve vertical page scroll. An outcome shock changes the scorer's target and keeps predictions and interval bounds fixed. An input outage changes available input and may move the prediction. Its observed scoring outcomes and the clean calibration radii remain fixed.
@@ -90,14 +94,22 @@ On wide screens, put Seasonal Naive first and use columns for Clean and complete
 
 Open a named evidence button or cell button to show an inline detail panel. Preserve context and restore focus to the trigger on close. Details show clean and stressed denominators, the stressed Seasonal Naive peer reference on matching rows, and the relevant fold and affected window. On smaller screens use a scenario selector and one table of models with clean and stressed MAE plus a row-level status and evidence action. Keep Seasonal Naive visible. The Stress test screen can reuse this narrow comparison for a single preset.
 
+## Vulnerability Search
+
+Show the model list, severity grid, lead windows, coverage option, and planned comparison count before running. Collapse parameters after success and keep **Edit parameters** available. Show threshold findings before the full grids. Use separate text for **Within**, **Breach**, and **Preset** so a frozen preset can communicate both its provenance and its tolerance status.
+
+Give each model table one keyboard entry cell. Arrow keys move horizontally or vertically, and Enter or Space opens a cell. Move focus to the evidence title on selection. **Return to grid cell** restores focus to the selected cell. Search links specify the search, model, severity, and lead window. Evidence from a frozen preset can open the corresponding benchmark fold panel. Exploratory cells stay attached to their saved search while the server retains it.
+
+Keep horizontal scrolling within each labeled result table. Give the selected cell, checked controls, and keyboard focus distinct treatments.
+
 ## Responsive behavior
 
 | Viewport | Layout |
 | --- | --- |
 | 320–767 CSS px | Single column, 16 px gutters, bottom navigation, chart around 280 px tall. Stack scenario form, comparison, and evidence. Fit the matrix to the viewport with one scenario and keep status text in the row detail if width is tight. |
 | 768–1023 CSS px | 24 px gutters and bottom navigation. Allow metrics and short controls to share rows. Keep the scenario-first matrix and stack chart details as needed. |
-| 1024–1279 CSS px | 232 px sidebar and 32 px main gutters. Keep dense chart details inline where legible, with the scenario-first matrix. |
-| 1280 CSS px and wider | 232 px sidebar and 32 px main gutters. Keep the main content up to 1360 px wide. Use the wide matrix and a chart around 400 px tall. A side panel around 280–320 px fits when the remaining chart width is sufficient. |
+| 1024–1279 CSS px | 218 px rail and fluid main gutters. Keep dense chart details inline where legible, with the scenario-first matrix. |
+| 1280 CSS px and wider | 218 px rail and fluid gutters. Cap the main column at 1536 px. Use the wide matrix, a 310–470 px plot, and a 265–300 px stress setup column. |
 
 Allow long labels to wrap and avoid page-level horizontal scroll. If an exact-values table requires horizontal scrolling, give it a labeled, keyboard-scrollable region with visible focus. At large text or zoom levels, the available CSS width determines the layout. Keep actions and chart alternatives ahead of decorative elements in the reading order.
 
@@ -105,4 +117,4 @@ Allow long labels to wrap and avoid page-level horizontal scroll. If an exact-va
 
 - Target WCAG 2.2 AA. Check 4.5:1 for normal text, 3:1 for large text, and 3:1 for meaningful control outlines, focus, and data marks against their actual backgrounds. The palette is a starting point. Verify composited fills, hover and focus states, and text in the rendered app. Pair chart colors with labels and line patterns. Pair status colors with meaningful text. [WCAG 2.2](https://www.w3.org/TR/WCAG22/)
 - Verify a keyboard path through navigation, forms, fold controls, exact values, matrix evidence, and retry actions. Use visible focus, native form groups, semantic tables, and appropriately announced status updates. Keep focused elements visible around sticky navigation and dialogs. Respect reduced-motion preferences.
-- Verify 320, 390, 768, 1024, and 1280 CSS px, plus enlarged text and browser zoom. Check touch targets, UTC labels, missing and loading states, and evidence focus return. Test a screen reader's reading order and access to exact chart values. The design documentation establishes acceptance criteria for the future UI.
+- Verify 320, 390, 768, 1024, 1440, and 1920 CSS px. Check touch targets, UTC labels, missing and loading states, and evidence focus return. Use semantic tables as the chart alternative. Axe and keyboard checks complement manual screen-reader and zoom checks.

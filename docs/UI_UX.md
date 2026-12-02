@@ -1,12 +1,12 @@
 # GhostForecast UI and UX plan
 
-GhostForecast should feel like a research lab instrument. The forecast plot and its evidence take up the most space. Dark graphite surfaces, restrained amber, and a shaded stress window carry the Halloween influence. **Break your forecasts before reality does.** can appear once on the dataset screen. The rest of the interface uses plain terms for data, forecasts, and experiments.
+GhostForecast is a forecast intelligence terminal. The launch screen puts the value proposition and the strongest measured contrast in view. In the workspace, the active chart, experiment, or evidence receives the most space. Graphite panels, restrained amber, and the shaded stress window carry the lab identity.
 
 This plan follows the [PRD](PRD.md), [architecture](ARCHITECTURE.md), [statistical methods](STATISTICAL_METHODS.md), and [roadmap](ROADMAP.md). The [design system](DESIGN_SYSTEM.md) specifies the shared tokens, components, and accessibility requirements. Kiro is the primary implementation agent. The [statistical review](#statistical-specification-review) identifies decisions to resolve before implementing the relevant milestone.
 
 The [Scenario explorer](SCENARIO_EXPLORER.md) pairs an editable instruction with a structured confirmation panel before showing separate matrix and audit evidence.
 
-Dataset opens with a short statement of purpose and a guided demo action. The guide gives one instruction per screen from Dataset through Scenario Explorer. Benchmark findings use the verified matrix response and link directly to model-by-scenario evidence. A shared methodology page explains MAE, degradation, coverage, Winkler score, and evaluation limitations. [Submission walk-through](SUBMISSION.md#recording-outline)
+Dataset opens with **Launch Forecast Lab** and a direct link to Vulnerability Search. The guide gives one instruction per screen from Dataset through Scenario Explorer. The strongest benchmark finding puts clean and six-hour-outage MAE on the same scale. These bars and all benchmark findings come from the verified matrix response and link to evidence. The methodology page explains MAE, degradation, coverage, Winkler score, and evaluation limitations. [Submission walk-through](SUBMISSION.md#recording-outline)
 
 ## Visual references
 
@@ -31,7 +31,7 @@ The source PNGs are visual references. Their numbers, dates, scenario settings, 
 
 ## Sitemap and navigation
 
-Use one React workspace with five views. At 1024 CSS px and wider, put the wordmark and view links in a left sidebar. Below 1024 px, use a compact brand header and bottom navigation with the same destinations and order. The mobile labels **Matrix** and **Audit** lead to **Survival matrix** and **Investigator**. Use URL fragments and ordinary browser Back/Forward. Keep selection and results in memory for the local demo. A bookmarked view with no loaded run displays its prerequisite and recovery action.
+Use one React workspace. At 1024 CSS px and wider, put the wordmark and grouped workspace links in a left rail. Below 1024 px, use a compact brand header and bottom navigation with the same seven main destinations. Use URL fragments and browser Back and Forward. A bookmarked view with no loaded run displays its prerequisite and recovery action.
 
 | View | Entry and purpose | Delivery |
 | --- | --- | --- |
@@ -40,6 +40,9 @@ Use one React workspace with five views. At 1024 CSS px and wider, put the wordm
 | **Stress test** `#stress` | Run a fixed preset and compare the clean and stressed forecasts or scoring targets. | Minimum demo |
 | **Survival matrix** `#survival` | Compare model results across the clean control and preset scenarios, then inspect a cell. | Minimum demo |
 | **Investigator** `#investigator` | Choose a benchmark question and recommendation priority. Inspect automated findings and open their matrix cells or UTC folds. | Implemented with a deterministic summary. An optional provider can prioritize verified findings. |
+| **Vulnerability search** `#vulnerability` | Scan severities and lead windows together. Inspect tested breach thresholds and select heatmap cells for the exact evidence. | Implemented with Kiro search and Codex release integration and presentation. |
+| **Scenario explorer** `#explore` | Compile an instruction, confirm its structured preview, and view exploratory evidence. | Implemented with an offline parser and saved demo forecast scoring. |
+| **Methodology** `#methodology` | Look up metric definitions, source timing, and evaluation limits. | Implemented. |
 | **Custom analysis** `#custom` | From Dataset in the opt-in local workspace, choose a CSV, columns and settings. Follow worker progress and inspect the custom matrix and audit. | Implemented locally behind a separate constrained API. |
 
 Expose navigation for implemented views. Within those views, show what action unlocks missing results. Keep the active dataset, run identity, and UTC context near the page heading once a result is loaded. Preserve the selected model, scenario, and fold when the user follows an evidence link or returns to the matrix. View changes put keyboard focus on the new heading. Hold one run context at a time and bind every result to its run and configuration identity.
@@ -85,6 +88,8 @@ Dataset | Backtest | Stress test | Matrix | Audit
 | **Stress test** | A narrow control form beside the shared plot and summary. Below it show the scenario window, comparison scope, and interpretation. On mobile, stack the form above the result. | Each preset displays units, affected window, and the scoring target before execution. A submission locks the configuration for that request. Unsaved edits cannot relabel the visible result. Outcome mode keeps prediction values fixed and labels simulated targets. Input mode shows the untouched observed targets, clean and corrupted-input forecasts, and the pre-issue window. Zero severity matches the control. |
 | **Survival matrix** | Full-width semantic table with an inline details section below it. Use a scenario-first view on mobile. | Seasonal Naive remains visible. Each cell shows MAE, count, delta, and explicit status as applicable. A keyboard or touch action opens its details with the correct clean and peer references. Missing or failed comparisons are unavailable, zero clean MAE handles percentage safely, and close resolves focus back to the cell. |
 | **Investigator** | Result identity, one short finding, an expandable evidence list, scenario limitations, and links back to the source views. | Every claim references a matching computed result and score count. Links restore the exact comparison or fold. Invalid, missing, or mismatched evidence produces a clear state. No provider or provider failure yields a labeled **Computed summary**. Only a validated provider-assisted result carries an **AI-assisted summary** label. |
+| **Vulnerability search** | Parameter form, threshold findings, accessible model grids, and selected-cell evidence. | Grid size reflects the entered severities, windows, and models. A cell opens by mouse, touch, or keyboard. Links restore model, severity, and window even when only the fragment query changes. On mobile, grids scroll within the panel. |
+| **Scenario explorer** | Instruction and examples, then structured preview, confirmation, and exploratory results. | Invalid or ambiguous instructions show an actionable message. Only confirmation runs the scenario. Results carry their exploratory scope. |
 
 ## Forecast chart and inspection
 

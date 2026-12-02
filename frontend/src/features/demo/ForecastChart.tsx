@@ -7,9 +7,9 @@ import { IntervalExactValues, IntervalStatus, useChartIntervals } from "./ChartI
 import { number, timeUtc } from "./format";
 
 const observedColor = "#E5ECF4";
-const forecastColor = "#79D4D1";
-const simulatedColor = "#E8B578";
-const outageColor = "#C5ACF2";
+const forecastColor = "#8AD4EC";
+const simulatedColor = "#FFC265";
+const outageColor = "#B8B8F7";
 const outageLabel = "Forecast from corrupted inputs";
 const visibleBands = new Set<string>();
 
@@ -71,7 +71,7 @@ export default function ForecastChart({ fold, unit, intervals }: {
             hovertemplate: `Simulated target: %{y:,.1f} ${unit}<extra></extra>` });
           shapes.push({ type: "rect", xref: "x", yref: "paper", y0: 0, y1: 1, layer: "below",
             x0: changed[0].target_at, x1: changed[changed.length - 1].target_at,
-            fillcolor: "rgba(232,181,120,0.10)", line: { width: 0 } });
+            fillcolor: "rgba(255,194,101,0.12)", line: { width: 0 } });
         }
         if ("history" in fold && hasOutage) {
           traces.push({ ...common, name: outageLabel,
@@ -91,24 +91,24 @@ export default function ForecastChart({ fold, unit, intervals }: {
               hovertemplate: hover("Lower bound"), visible: true },
             { ...boundary, y: band.points.map((point) => point.upper_mw), name: "Upper interval bound",
               hovertemplate: hover("Upper bound"), fill: "tonexty",
-              fillcolor: hasOutage ? "rgba(197,172,242,0.16)" : "rgba(121,212,209,0.16)", visible: true },
+              fillcolor: hasOutage ? "rgba(184,184,247,0.18)" : "rgba(138,212,236,0.17)", visible: true },
           );
         }
 
         await library.newPlot(node, selectedTraces, {
           autosize: true,
-          paper_bgcolor: "#19212B",
-          plot_bgcolor: "#19212B",
-          font: { family: "Instrument Sans Variable, system-ui, sans-serif", color: "#F0F2F5", size: 13 },
-          margin: { l: compact ? 58 : 74, b: 53, t: 27, r: compact ? 10 : 22 },
+          paper_bgcolor: "#171F28",
+          plot_bgcolor: "#171F28",
+          font: { family: "Instrument Sans Variable, system-ui, sans-serif", color: "#F2F5F8", size: 13 },
+          margin: { l: compact ? 56 : 75, b: 52, t: 25, r: compact ? 9 : 22 },
           showlegend: false,
           hovermode: "x unified",
           dragmode: compact ? false : "zoom",
           xaxis: { type: "date", range: [fold.issue_at, lastTarget], tickformat: "%H:%M", nticks: compact ? 5 : 9,
-            hoverformat: "%d %b %Y %H:%M UTC", gridcolor: "#3B4653", linecolor: "#718399",
+            hoverformat: "%d %b %Y %H:%M UTC", gridcolor: "#34414E", linecolor: "#76899E",
             title: { text: "Hour ending (UTC)", standoff: 12 } },
-          yaxis: { title: { text: `Demand (${unit})`, standoff: 9 }, tickformat: ",d", gridcolor: "#3B4653",
-            linecolor: "#718399", zeroline: false, automargin: true },
+          yaxis: { title: { text: `Demand (${unit})`, standoff: 9 }, tickformat: ",d", gridcolor: "#34414E",
+            linecolor: "#76899E", zeroline: false, automargin: true },
           shapes,
           annotations: [{ xref: "x", yref: "paper", x: fold.issue_at, y: 1, yshift: 6,
             text: compact ? "Issue" : issueLabel, showarrow: false, xanchor: "left", align: "left",
@@ -121,8 +121,8 @@ export default function ForecastChart({ fold, unit, intervals }: {
           void library.relayout(node, {
             dragmode: matches ? false : "zoom",
             "xaxis.nticks": matches ? 5 : 9,
-            "margin.l": matches ? 58 : 74,
-            "margin.r": matches ? 10 : 22,
+            "margin.l": matches ? 56 : 75,
+            "margin.r": matches ? 9 : 22,
             "annotations[0].text": matches ? "Issue" : issueLabel,
           });
         };
@@ -178,7 +178,7 @@ export default function ForecastChart({ fold, unit, intervals }: {
             onClick={() => toggleTrace(2)}><span className="line-swatch simulated-swatch" aria-hidden="true" />Simulated scoring target</button>}
           {hasOutage && <button type="button" className="legend-button" aria-pressed={visible[2]} disabled={status !== "ready"}
             onClick={() => toggleTrace(2)}><span className="line-swatch outage-swatch" aria-hidden="true" />{outageLabel}</button>}
-          {intervalFold && uncertainty.data && <button type="button" className="legend-button" aria-pressed={showBand} disabled={status !== "ready"}
+          {intervalFold && uncertainty.data && <button type="button" className="legend-button interval-toggle" aria-pressed={showBand} disabled={status !== "ready"}
             onClick={toggleBand}><span className={hasOutage ? "interval-swatch interval-swatch-outage" : "interval-swatch"} aria-hidden="true" />
             {showBand ? "Hide" : "Show"} nominal {number(uncertainty.data.nominal_percent)}% interval</button>}
           <button type="button" className="button reset-button" disabled={status !== "ready"} onClick={resetChart}>Reset view</button>

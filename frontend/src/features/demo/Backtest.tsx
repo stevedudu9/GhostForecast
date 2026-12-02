@@ -23,7 +23,7 @@ export default function Backtest({ baseline, entries, model, setModel, retry, fo
       <header className="screen-heading backtest-heading">
         <div>
           <h1 tabIndex={-1}>Backtest</h1>
-          <p>Rolling-origin evaluation on New England hourly electricity demand.</p>
+          <p>Compare each day’s forecast with the demand that followed.</p>
         </div>
         <div className="run-settings">
           <ModelPicker model={model} onChange={setModel} />
@@ -62,7 +62,7 @@ function BacktestEvidence({ run, foldIndex, setFoldIndex, comparison }: {
     <>
       <dl className="metric-strip" aria-label="Full-run metrics">
         <div className="panel metric-card metric-primary">
-          <dt>Pooled MAE ({run.dataset.unit})</dt><dd>{metric(run.summary.mae_mw)}</dd>
+          <dt><a href="#methodology" title="Mean absolute error">Pooled MAE</a> ({run.dataset.unit})</dt><dd>{metric(run.summary.mae_mw)}</dd>
         </div>
         <div className="panel metric-card">
           <dt>Scored forecasts</dt><dd>{number(run.summary.score_count)}</dd>
@@ -81,9 +81,7 @@ function BacktestEvidence({ run, foldIndex, setFoldIndex, comparison }: {
       <ForecastChart key={`${run.run_id}:${fold.issue_at}`} fold={fold} unit={run.dataset.unit}
         intervals={{ model: run.config.model_id, scenarioId: "clean", pointRunId: run.run_id }} />
 
-      {comparison}
-
-      <details open className="panel exact-values">
+      <details className="panel exact-values">
         <summary>Exact values <span>Fold {foldIndex + 1}</span></summary>
         <div className="table-scroll" tabIndex={0} role="region" aria-label="Exact forecast values, scrollable">
           <table>
@@ -103,6 +101,8 @@ function BacktestEvidence({ run, foldIndex, setFoldIndex, comparison }: {
           </table>
         </div>
       </details>
+
+      {comparison}
 
       <details className="panel provenance">
         <summary>Data and method</summary>

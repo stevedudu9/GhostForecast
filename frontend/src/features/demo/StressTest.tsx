@@ -63,7 +63,7 @@ export default function StressTest({
     <>
       <header className="screen-heading backtest-heading">
         <div><h1 tabIndex={-1}>Stress test</h1>
-          <p>Test forecast sensitivity to changes in historical inputs or held-out demand.</p></div>
+          <p>Run one controlled experiment and compare it with the same model’s clean result.</p></div>
         {baseline && <ModelPicker model={model} onChange={setModel} />}
       </header>
       {!baseline ? (
@@ -76,7 +76,7 @@ export default function StressTest({
         </section>
       ) : (
         <div className="stress-layout">
-          <section className="panel scenario-panel" aria-labelledby="scenario-heading">
+          <section className="panel scenario-panel" data-mode={mode} aria-labelledby="scenario-heading">
             <h2 id="scenario-heading">Stress scenario</h2>
             <fieldset className="severity-fieldset">
               <legend>Scenario type</legend>
@@ -88,7 +88,7 @@ export default function StressTest({
               </div>
             </fieldset>
             {mode === "outcome" ? <>
-              <p className="secondary">Apply a simulated increase to held-out demand with the forecast fixed.</p>
+              <p className="scenario-explanation">Changes the scoring target. Keeps the forecast fixed.</p>
               <fieldset className="severity-fieldset">
                 <legend>Demand increase</legend>
                 <div className="severity-options">
@@ -107,7 +107,7 @@ export default function StressTest({
                 <div><dt>Scoring target</dt><dd>{severity === 0 ? "Observed demand (zero shock)" : "Simulated target at affected leads; observed elsewhere"}</dd></div>
               </dl>
             </> : <>
-              <p className="secondary">Remove historical observations, forward-fill the gap and regenerate forecasts.</p>
+              <p className="scenario-explanation">Masks past inputs and regenerates the forecast. Scores against observed demand.</p>
               <div className="outage-picker">
                 <label htmlFor="outage-preset">Outage window</label>
                 <select id="outage-preset" value={outagePreset} disabled={busy}
@@ -135,8 +135,6 @@ export default function StressTest({
 
           <div className="stress-results">
             {mode === "outage" ? <>
-              {outageEntries && <ModelComparison kind="outage" entries={outageEntries}
-                label={completedOutage === undefined ? undefined : outageLabel(completedOutage)} />}
               {outageResult ? (
                 <OutageResults result={outageResult} preset={outagePreset} model={model} modelLabel={modelLabel}
                   unit={unit} foldIndex={foldIndex} setFoldIndex={setFoldIndex} />
@@ -148,9 +146,9 @@ export default function StressTest({
                       : "Choose an outage window and run the stress test to compare it with the clean result."}</p>
                 </section>
               )}
+              {outageEntries && <ModelComparison kind="outage" entries={outageEntries}
+                label={completedOutage === undefined ? undefined : outageLabel(completedOutage)} />}
             </> : <>
-              {entries && <ModelComparison kind="shock" entries={entries}
-                label={completedSeverity === undefined ? undefined : `Outcome shock ${severityLabel(completedSeverity)}`} />}
               {result && fold ? (
                 <>
                   <section className="panel stress-comparison" aria-labelledby="comparison-heading">
@@ -208,6 +206,8 @@ export default function StressTest({
                   : selected?.kind === "error" ? selected.message : busy ? "Scoring the scenario…"
                     : "Choose a demand increase and run the stress test to compare it with the clean result."}</p>
               </section>}
+              {entries && <ModelComparison kind="shock" entries={entries}
+                label={completedSeverity === undefined ? undefined : `Outcome shock ${severityLabel(completedSeverity)}`} />}
             </>}
           </div>
         </div>
