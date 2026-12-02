@@ -1,0 +1,8 @@
+# Install torch==2.10.0+cpu from https://download.pytorch.org/whl/cpu first.
+# This file is only for the offline benchmark generator.
+chronos-forecasting==2.3.2
+transformers==4.57.6
+accelerate==1.16.0
+huggingface-hub==0.36.2
+safetensors==0.8.0
+psutil==7.2.2

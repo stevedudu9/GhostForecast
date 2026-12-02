@@ -7,7 +7,7 @@ import re
 from pathlib import Path
 from zipfile import BadZipFile, ZipFile, ZipInfo, ZIP_DEFLATED
 
-SCHEMA_VERSION = 1
+SCHEMA_VERSION = 2
 PROTOCOLS = {
     "dataset_preparation": 1,
     "point_schema": 1,
@@ -22,7 +22,7 @@ DATASET_ID = "electricity_isne_hourly_v1"
 FIXTURE = f"fixture/{DATASET_ID}.csv"
 PROVENANCE = f"fixture/{DATASET_ID}.json"
 MANIFEST = "manifest.json"
-MODELS = ("seasonal_naive", "auto_ets", "auto_arima", "lightgbm")
+MODELS = ("seasonal_naive", "auto_ets", "auto_arima", "lightgbm", "chronos_bolt")
 SEVERITIES = ("0", "10", "25")
 OUTAGES = ("none", "recent_6h", "recent_24h", "weekly_reference_24h")
 SCENARIOS = ("clean", *(f"outcome_{item}" for item in SEVERITIES), *(f"outage_{item}" for item in OUTAGES))
@@ -107,6 +107,12 @@ def validate_manifest(manifest: dict) -> set[str]:
     records = manifest.get("records")
     files = manifest.get("files")
     dataset_sha = manifest.get("dataset_sha256")
+    chronos = manifest.get("chronos")
+    if (not isinstance(chronos, dict) or chronos.get("checkpoint") != "amazon/chronos-bolt-small"
+            or not re.fullmatch(r"[a-f0-9]{40}", str(chronos.get("revision")))
+            or any(not SHA256.fullmatch(str(chronos.get(key))) for key in ("weights_sha256", "config_sha256"))
+            or chronos.get("context_hours") != 2048 or chronos.get("quantile") != "0.5"):
+        raise BundleError("The bundle is missing the Chronos checkpoint provenance.")
     if (not isinstance(records, dict) or set(records) != record_keys() or not isinstance(files, dict)
             or not isinstance(dataset_sha, str) or not SHA256.fullmatch(dataset_sha)):
         raise BundleError("The bundle manifest is incomplete.")

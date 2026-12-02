@@ -13,7 +13,7 @@ services:
       - key: PORT
         value: "10000"
       - key: DEMO_BUNDLE_SHA256
-        value: 4d1e32a4c7dd3aa03e9a6fa066f749e9bc9036824d1fd049c0f5baa7c28c8d69
+        value: c7ce07d674e06625c300f5b760c845cdc318f08b6f181837413bc5d45b74e626
       - key: GHOSTFORECAST_HSTS
         value: "1"
       - key: GHOSTFORECAST_CONCURRENCY

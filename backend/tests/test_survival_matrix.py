@@ -51,14 +51,15 @@ def test_robustness_arithmetic_ignores_clean_and_zero_controls(clean, stressed) 
 
 
 def test_metric_leaders_use_exact_ties_and_bias_magnitude() -> None:
-    candidates = (
-        MatrixScores(100, 90.03, -9.97, -9.97, -80, True),
-        MatrixScores(500, 90.04, -409.96, -81.992, 7, True),
-        MatrixScores(0, 90.03, 90.03, None, -7, False),
-        None,
-    )
+    candidates = {
+        ModelId.SEASONAL_NAIVE: MatrixScores(100, 90.03, -9.97, -9.97, -80, True),
+        ModelId.AUTO_ETS: MatrixScores(500, 90.04, -409.96, -81.992, 7, True),
+        ModelId.AUTO_ARIMA: MatrixScores(0, 90.03, 90.03, None, -7, False),
+        ModelId.CHRONOS_BOLT: MatrixScores(500, 120, -380, -76, 9, True),
+    }
     rows = []
-    for model, scores in zip(ModelId, candidates, strict=True):
+    for model in ModelId:
+        scores = candidates.get(model)
         cells = (MatrixCell("outcome_10", "ready" if scores else "unavailable", scores),)
         rows.append(MatrixRow(model, model.name, cells, summarize_robustness(cells)))
     leaders = metric_leaders(tuple(rows), 0)
@@ -145,7 +146,7 @@ def test_pinned_matrix_agrees_with_every_saved_forecast_and_matched_fold(monkeyp
         assert grid["expected_score_count"] == 672
         assert grid["mae_tolerance_multiplier"] == 1.25
         assert len(grid["scenarios"]) == 8
-        assert len(grid["rows"]) == 4
+        assert len(grid["rows"]) == 5
         for row in grid["rows"]:
             clean_mae = row["cells"][0]["scores"]["mae_mw"]
             stress_mae = []

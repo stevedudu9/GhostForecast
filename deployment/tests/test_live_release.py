@@ -65,7 +65,7 @@ def test_combined_image_serves_verified_artifacts_and_mounts_only_custom_routes(
                 response = client.get(f"{path}?{query}" if query else path)
                 assert response.content == (live_settings.bundle / response_name(path, query)).read_bytes()
                 count += 1
-        assert count == 102
+        assert count == 126
         assert client.post("/api/v1/demo/survival", json=PAYLOAD).status_code == 405
         assert client.get(f"{CUSTOM_PREFIX}/docs").status_code == 404
         assert client.get(f"{CUSTOM_PREFIX}/capabilities").json()["timeout_seconds"] == 45

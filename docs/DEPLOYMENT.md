@@ -1,8 +1,8 @@
 # Reproducible demo deployment
 
-The Investigator reads the verified archive and uses the read-only demo endpoints. The pinned public checkpoint predates this Investigator implementation. [Investigator guide](INVESTIGATOR.md)
+The Investigator reads the verified archive and uses the read-only demo endpoints. This branch adds Chronos evidence to the saved demo. The public service remains on the preceding four-model release. [Investigator guide](INVESTIGATOR.md)
 
-The default `production` target serves the guided React demo, deterministic Investigator, Scenario Explorer, and Vulnerability search. It omits model-fitting packages and the upload UI. The explicit `live` target additionally serves the custom workspace and its bounded analysis API on the same origin. Both targets share the verified bundle containing the prepared data, four clean runs, 16 outage runs, four calibration runs, and 102 saved API responses. The new response contains search defaults. All 101 previous responses and all benchmark and calibration records match byte for byte. The build and startup verify the archive and its protocol versions. [Submission release checklist](SUBMISSION.md)
+The default `production` target serves the guided React demo, deterministic Investigator, Scenario Explorer and Vulnerability search. The explicit `live` target additionally serves the bounded custom workspace. Schema 2 contains five clean runs, 20 outage records, five calibration records and 126 saved API responses. The 24 original model records and their numerical results are byte-identical. The aggregate matrix and default search model list now include Chronos-Bolt Small. Both Docker images omit its local inference libraries and weights. [Submission release checklist](SUBMISSION.md)
 
 ## Prepare or obtain the release bundle
 
@@ -12,16 +12,7 @@ To recreate the bundle from the frozen benchmark environment, first prepare the 
 
 To extract the approved bundle for an offline check, run `python -m deployment.bundle unpack release/demo-v1.zip release/verified --sha256 $env:DEMO_BUNDLE_SHA256` from the repository root. Set the expected digest before running the command. The prepared CSV and provenance are in the extracted `fixture` directory.
 
-```powershell
-New-Item -ItemType Directory -Force data/raw
-curl.exe --fail --location 'https://www.eia.gov/electricity/gridmonitor/sixMonthFiles/EIA930_BALANCE_2024_Jul_Dec.csv' --output data/raw/EIA930_BALANCE_2024_Jul_Dec.csv
-.\.venv\Scripts\python.exe scripts/prepare_electricity.py
-.\.venv\Scripts\python.exe scripts/prepare_electricity.py --check
-.\.venv\Scripts\python.exe scripts/evaluate_model_benchmark.py
-.\.venv\Scripts\python.exe scripts/evaluate_model_benchmark.py --outage none --outage recent_6h --outage recent_24h --outage weekly_reference_24h
-.\.venv\Scripts\python.exe scripts/calibrate_demo.py --report
-.\.venv\Scripts\python.exe -m scripts.prepare_release
-```
+From a full checkout, run `python -m scripts.restore_stable_benchmark` to recover the verified fixture and byte-identical original four-model records. The offline Chronos procedure generates its six new records and packages the combined archive. [Pinned checkpoint and reproduction commands](CHRONOS.md#offline-reproduction)
 
 The benchmark and calibration commands can fit missing local records and take several minutes. The packaging command requires completed artifacts and uses the existing evaluators to prepare deterministic responses without model fitting. Each member carries a SHA-256 and length in the manifest. Record identities, dependency versions, dataset provenance and statistical protocol versions are recorded. Recorded fit times and saved outage scoring times stay with their artifacts. New packaging-time or request-time timings for derived responses are omitted. Review the manifest and new archive digest before intentionally updating the tracked ZIP, checksum and Blueprint together. Identical saved inputs and the same preparation environment reproduce the ZIP digest. A fit in a different numerical environment may produce different forecasts or timing measurements. Use the approved archive to reproduce the published run.
 
@@ -33,9 +24,13 @@ The release candidate pins Python 3.12.16 on Debian 13 and applies the exact pub
 
 ### Vulnerability search in production
 
-Both images score the same archived clean points and prediction intervals. POST to `/api/v1/demo/vulnerability-search` submits a same-origin JSON grid up to 4 KiB. A request may contain up to four distinct models, 20 distinct severities and 20 distinct windows, for at most 1,600 model cells. One search runs at a time. Concurrent submissions receive HTTP 429 and can retry. The service checks a 12-second scoring budget between severity batches. It retains at most six results in process for 15 minutes. Investigator links resolve those results by search ID. An expired or evicted result can be recreated by running the grid again.
+Both images score the same archived clean points and prediction intervals. POST to `/api/v1/demo/vulnerability-search` submits a same-origin JSON grid up to 4 KiB. A request may contain up to five distinct models, 20 distinct severities and 20 distinct windows. The limits remain 400 severity-window pairs per model and 1,600 cells total. One search runs at a time. Concurrent submissions receive HTTP 429 and can retry. The service checks a 12-second scoring budget between severity batches. It retains at most six results in process for 15 minutes. Investigator links resolve those results by search ID. An expired or evicted result can be recreated by running the grid again.
 
-The warm local demo was tested on 2 December with Docker capped at 0.1 CPU and 512 MiB, comparable to Render Free. The default grid (140 cells with intervals) took 0.74 s median over eight requests, with a 0.50–0.99 s range. The largest grid (1,600 cells with intervals) took 5.00 s median over three requests, with a 4.42–7.13 s range. An eight-request burst admitted one and rejected seven with HTTP 429. All 19 concurrent health probes returned 200, with 0.16 s median and 0.75 s maximum. The cgroup peaked at 49.1 MiB after retaining six maximum-sized results and recorded no out-of-memory events. These times exclude hosted network and cold-start delay. [Render compute plans](https://render.com/docs/compute-plans)
+The five-model demo was tested locally on 2 December with Docker capped at 0.1 CPU and 512 MiB. The default grid (175 cells with intervals) took 0.45 s median over eight requests (0.41–0.61 s). The maximum grid (1,600 cells with intervals) took 3.50 s median over six distinct requests (2.89–4.00 s). An eight-request burst admitted one and returned HTTP 429 to seven. All 20 concurrent health and evidence requests returned 200 (0.11 s median, 1.50 s maximum). The cgroup peaked at 67.9 MiB and recorded no out-of-memory events. These are local HTTP times. [Render compute plans](https://render.com/docs/compute-plans)
+
+The verified five-model bundle is 2,931,241 bytes, up from 2,423,558 bytes. Docker reported 212 MB disk usage and 48.6 MB content for the demo image, and 530 MB disk usage and 122.2 MB content for the live image. Chronos is available as saved evidence in both images. The live profile still computes only Seasonal Naive and LightGBM on custom uploads.
+
+Three constrained demo restarts reached HTTP health in 14.16–21.89 s, with a 19.30 s median including Docker restart and local polling. The one-CPU, 512 MiB combined profile completed the bounded representative CSV job in 8.06 s and peaked at 173.78 MiB. Forty-eight simultaneous-with-job demo requests returned successfully, with a 31 ms median and 399 ms p95. These are local results and exclude Render's infrastructure startup and network.
 
 For an isolated test on Windows, choose a short writable scratch parent. The archived member filenames are long enough to exceed a Windows path limit under deeply nested temporary directories.
 
@@ -107,7 +102,7 @@ docker compose -f compose.yaml up --build -d --wait
 Invoke-RestMethod http://127.0.0.1:8080/api/health
 ```
 
-For a future authorized Render rollback, use the service's **Deploys** page and choose the last verified deploy. The public branch remains at `9beb7ce`. The local pre-search checkpoint `3b9edb4` has its original archive and digest and builds the demo with the Investigator and Scenario Explorer. Roll back the image, source, and bundle together. Verify `/api/health` and a saved benchmark response after rollback. [Render rollbacks](https://render.com/docs/rollbacks)
+For a future authorized Render rollback, select the verified four-model deploy at `1aad3cb7badca8101dec302019cf5b7c98397e09` with bundle SHA-256 `4d1e32a4c7dd3aa03e9a6fa066f749e9bc9036824d1fd049c0f5baa7c28c8d69`. The older pre-search checkpoint `3b9edb4` remains available with its own archive and digest. Roll back the image, source and bundle together. Verify `/api/health` and a saved benchmark response after rollback. [Render rollbacks](https://render.com/docs/rollbacks)
 
 ## Deploy on Render Free
 
@@ -124,7 +119,7 @@ For a future authorized Render rollback, use the service's **Deploys** page and 
 
 2. **Review the existing Free service.** In the Render Dashboard confirm `ghostforecast-demo` uses the intended GitHub repository, `main`, the root `render.yaml` and the **Free** plan. For a fresh setup, use **New → Blueprint** and review the proposed service and usage limits before applying it. [Blueprint settings](https://render.com/docs/blueprint-spec) · [Free usage limits](https://render.com/docs/free)
 
-3. **Deploy the selected commit after approval.** Confirm the Free plan and sync the candidate’s `DEMO_BUNDLE_SHA256` from the Blueprint before selecting the commit. Expect the build log to report 24 verified records and 102 API responses. The service listens on `0.0.0.0:10000` and exposes `/api/health`. The app adds the exact platform-provided `RENDER_EXTERNAL_HOSTNAME` to its host allowlist. Auto-deploy is off. [Docker build variables](https://render.com/docs/docker#environment-variable-translation) · [Render default environment variables](https://render.com/docs/environment-variables) · [HTTP health checks](https://render.com/docs/health-checks)
+3. **Deploy the selected commit after approval.** Confirm the Free plan and sync the candidate’s `DEMO_BUNDLE_SHA256` from the Blueprint before selecting the commit. Expect the Chronos build to report 30 verified records and 126 API responses. The service listens on `0.0.0.0:10000` and exposes `/api/health`. The app adds the exact platform-provided `RENDER_EXTERNAL_HOSTNAME` to its host allowlist. Auto-deploy is off. [Docker build variables](https://render.com/docs/docker#environment-variable-translation) · [Render default environment variables](https://render.com/docs/environment-variables) · [HTTP health checks](https://render.com/docs/health-checks)
 
 4. **Verify the public demo.** Open the HTTPS health endpoint, run the guided demo, and preview and confirm a Scenario Explorer run. Open **Vulnerability**, run the default grid, then follow the Investigator link and a search-cell evidence link. Confirm the demo uses saved evidence and exposes no live CSV entry. Render Free can sleep after 15 minutes without traffic. Verify the warm app before a live walkthrough. [Render Free behavior](https://render.com/docs/free)
 

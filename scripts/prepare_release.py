@@ -15,6 +15,7 @@ from deployment.bundle import (
     validate_content, validate_manifest, write_zip,
 )
 from ghostforecast import calibration, evaluation, outages, scenarios
+from ghostforecast.chronos_model import DEPENDENCIES as CHRONOS_DEPENDENCIES, SETTINGS as CHRONOS_SETTINGS
 from ghostforecast.comparison import DemoModelResults, score_shock
 from ghostforecast.data import DEMO_DIRECTORY, DemoDataError, load_demo_dataset
 from ghostforecast.models import ModelId
@@ -126,6 +127,7 @@ def build_payloads(dataset_dir: Path, artifact_dir: Path) -> dict[str, bytes]:
         "schema_version": SCHEMA_VERSION,
         "protocols": PROTOCOLS,
         "dataset_sha256": dataset.metadata.sha256,
+        "chronos": {**dict(CHRONOS_SETTINGS), "inference_dependencies": CHRONOS_DEPENDENCIES},
         "training_dependencies": {
             package: version(package) for package in ("statsforecast", "lightgbm", "numpy", "scipy", "coreforecast")
         },
@@ -155,7 +157,7 @@ def main() -> None:
         finally:
             stage.unlink(missing_ok=True)
         digest = sha256(args.output.read_bytes())
-        args.output.with_suffix(".sha256").write_text(f"{digest}\n", encoding="ascii")
+        args.output.with_suffix(".sha256").write_text(f"{digest}\n", encoding="ascii", newline="\n")
     except (OSError, ValueError, DemoDataError) as error:
         parser.exit(1, f"Release preparation failed: {error}\n")
     print(f"{args.output} ({args.output.stat().st_size:,} bytes)\nSHA-256 {digest}")

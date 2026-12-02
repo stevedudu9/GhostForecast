@@ -158,10 +158,12 @@ def test_missing_scores_and_mismatched_runs_are_never_claimed(matrix):
     assert mismatch["answer"][0]["kind"] == "unavailable"
 
 
-@given(st.lists(st.integers(min_value=0, max_value=10_000), min_size=4, max_size=4))
+@given(st.data())
 @settings(max_examples=35)
-def test_rank_keeps_unrounded_priorities_and_ties(matrix, errors):
+def test_rank_keeps_unrounded_priorities_and_ties(matrix, data):
     copied = deepcopy(matrix)
+    count = len(copied["rows"])
+    errors = data.draw(st.lists(st.integers(min_value=0, max_value=10_000), min_size=count, max_size=count))
     for row, score in zip(copied["rows"], errors, strict=True):
         row["cells"][0]["scores"]["mae_mw"] = score / 10_001
     snapshot = deepcopy(copied)
@@ -204,8 +206,8 @@ def test_only_validated_ids_can_change_order(matrix):
     report = investigate(matrix, lambda *_: {}, Investigation(mode="provider"), provider)
     assert report["mode"] == "provider_assisted" and report["answer"][0]["id"] == picked
     original = investigate(matrix, lambda *_: {}, Investigation())["answer"]
-    assert report["answer"][0] == original[-1]
-    assert report["answer"][1:] == original[:-1]
+    assert report["answer"][0] == next(item for item in original if item["id"] == picked)
+    assert report["answer"][1:] == [item for item in original if item["id"] != picked]
     assert provider.calls[0][0] == "reliability"
     assert investigate(matrix, lambda *_: {}, Investigation(mode="provider"))["fallback"]
 

@@ -16,7 +16,7 @@ from scripts.prepare_release import build_payloads
 @pytest.fixture(scope="module")
 def payloads():
     if not (DEMO_DIRECTORY / "electricity_isne_hourly_v1.csv").is_file() or not (
-        comparison.ARTIFACT_DIR.is_dir() and len(tuple(comparison.ARTIFACT_DIR.glob("*.json"))) >= 24
+        comparison.ARTIFACT_DIR.is_dir() and len(tuple(comparison.ARTIFACT_DIR.glob("*.json"))) >= 30
     ):
         pytest.skip("Prepare the frozen fixture and all verified benchmark artifacts first")
     return build_payloads(DEMO_DIRECTORY, comparison.ARTIFACT_DIR)
@@ -81,7 +81,7 @@ def test_bundle_verifies_trusted_archive_hash_and_protocol(payloads, extracted, 
             verify_directory(extracted)
     finally:
         fixture.write_bytes(original_bytes)
-    assert len(verify_directory(extracted)["records"]) == 24
+    assert len(verify_directory(extracted)["records"]) == 30
 
 
 def test_production_limits_and_security_headers(extracted, static):
@@ -147,7 +147,7 @@ def test_all_production_responses_match_the_existing_api(payloads, extracted, st
                 assert public.content == payloads[response_name(path, query)], url
                 assert without_clock_fields(public.json()) == without_clock_fields(live.json()), url
                 count += 1
-        assert count == 102
+        assert count == 126
 
 
 def test_investigator_reads_the_pinned_production_archive(static, tmp_path):

@@ -6,6 +6,8 @@ The React/TypeScript app uses relative API paths. In development, Vite proxies `
 
 Both production profiles serve the same verified electricity archive on the frontend's origin. The default demo-only target omits fitting packages. The explicit live target mounts the custom API and starts an isolated child process only for a submitted job. [Production operation and settings](DEPLOYMENT.md)
 
+The offline shared adapter adds a fifth model, Amazon Chronos-Bolt Small. Its pinned CPU pipeline loads lazily in the local benchmark process. The evaluator supplies cutoff-sliced history, and the existing calibration and outage engines use the same adapter. Both Docker profiles receive its verified point forecasts and conformal records through release schema 2. Neither image includes the Chronos pipeline, PyTorch, Transformers or model weights. Scenario Explorer and Vulnerability search rescore saved points in the public profile. Live CSV model selection remains Seasonal Naive and LightGBM. [Chronos protocol and provenance](CHRONOS.md)
+
 The scenario compiler translates one instruction into a validated data object. A server-signed preview binds that object to the evidence reference. After confirmation, the lightweight server rescores verified saved forecasts, or the live worker uses its existing limits to handle a CSV scenario. Both return separate matrix and Investigator evidence. [Scenario schema and execution](SCENARIO_EXPLORER.md)
 
 ```text

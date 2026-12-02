@@ -45,7 +45,7 @@ const summaryColumns: {
   { label: "Mean degradation", read: (row) => row.robustness.mean_degradation_percent, format: (value) => metricText(value, "degradation") },
   { label: "Worst degradation", read: (row) => row.robustness.worst_degradation_percent, format: (value) => metricText(value, "degradation") },
   { label: "Clean evaluation", read: (row) => row.cells[0].scores ? row.cells[0].evaluation_ms : null, format: duration },
-  { label: "All outage refits", read: (row) => row.robustness.outage_evaluation_ms, format: duration },
+  { label: "All outage runs", read: (row) => row.robustness.outage_evaluation_ms, format: duration },
 ];
 
 function Tradeoffs({ data }: { data: SurvivalMatrixRun }) {

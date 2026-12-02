@@ -27,7 +27,8 @@ def evidence_links(page, view):
 
 
 def check_evidence(page, prefix, matrix_links):
-    names = {"seasonal_naive": "Seasonal Naive", "auto_ets": "AutoETS", "auto_arima": "AutoARIMA", "lightgbm": "LightGBM"}
+    names = {"seasonal_naive": "Seasonal Naive", "auto_ets": "AutoETS", "auto_arima": "AutoARIMA",
+             "lightgbm": "LightGBM", "chronos_bolt": "Chronos-Bolt Small"}
     search_links = sorted(set(evidence_links(page, "vulnerability")))
     matrix_links.update(evidence_links(page, "survival"))
     for link in search_links:
@@ -87,7 +88,7 @@ def exercise(page, width):
             problems.append(json.dumps(result))
 
     page.goto(args.base)
-    expect(page.get_by_text("Clean accuracy can hide outage risk")).to_be_visible(timeout=18000)
+    expect(page.get_by_text("Worst-case accuracy changes the choice")).to_be_visible(timeout=18000)
     matrix_links = set(evidence_links(page, "survival")) if verify_links else set()
     if record:
         page.keyboard.press("Tab")
@@ -100,6 +101,8 @@ def exercise(page, width):
     expect(page.locator(".js-plotly-plot")).to_be_visible(timeout=20000)
     page.get_by_label("Model", exact=True).select_option("auto_arima")
     expect(page.get_by_text("707.0", exact=True).first).to_be_visible(timeout=15000)
+    page.get_by_label("Model", exact=True).select_option("chronos_bolt")
+    expect(page.get_by_text("Chronos-Bolt Small uses up to 2,048", exact=False)).to_be_attached(timeout=15000)
     page.get_by_role("button", name="Show nominal 90% interval").click()
     page.get_by_role("button", name="Previous fold").click()
     expect(page.get_by_text("Fold 27 of 28", exact=False)).to_be_attached()
@@ -116,6 +119,7 @@ def exercise(page, width):
     inspect("outage")
     page.get_by_role("link", name="Next: Survival matrix").click()
     page.get_by_label("Display metric").select_option("coverage")
+    expect(page.locator('[data-matrix-model="chronos_bolt"] button[data-scenario]')).to_have_count(8)
     matrix_cell = page.get_by_role("button", name=re.compile("Inspect evidence")).first
     expect(matrix_cell).to_be_visible(timeout=15000)
     inspect("matrix")
@@ -147,6 +151,8 @@ def exercise(page, width):
         severity.fill(previous)
     page.get_by_role("button", name="Run search").click()
     expect(page.get_by_role("heading", name="Parameter grid results")).to_be_visible(timeout=20000)
+    chronos_grid = page.get_by_role("region", name="Degradation grid for Chronos-Bolt Small")
+    expect(chronos_grid.locator("button[data-cell]")).to_have_count(35)
     inspect("search")
     if record:
         inspect("search-grid", page.get_by_role("heading", name="Parameter grid results"))
@@ -169,10 +175,12 @@ def exercise(page, width):
     assert len(evidence) >= 2
     prefix = args.base.rstrip("/") + "/"
     page.goto(prefix + evidence[0])
-    expect(page.get_by_role("region", name="Selected search cell")).to_contain_text("LightGBM")
+    expected = parse_qs(evidence[0].split("?", 1)[1])
+    expect(page.get_by_role("region", name="Selected search cell")).to_contain_text(f"{expected['severity'][0]}%")
     if strict:
         page.goto(prefix + evidence[1])
-        expect(page.get_by_role("region", name="Selected search cell")).to_contain_text("Seasonal Naive")
+        expected = parse_qs(evidence[1].split("?", 1)[1])
+        expect(page.get_by_role("region", name="Selected search cell")).to_contain_text(f"{expected['severity'][0]}%")
     if verify_links:
         page.get_by_role("link", name="Open in Investigator").click()
         expect(page.get_by_role("heading", name="What is my biggest forecasting vulnerability?")).to_be_visible()

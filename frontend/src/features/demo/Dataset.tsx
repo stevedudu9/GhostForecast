@@ -71,7 +71,7 @@ export default function Dataset({ run, busy, error, onRun, onGuide, customEnable
       <section className="panel modes-panel" aria-labelledby="modes-heading">
         <h2 id="modes-heading">Analysis modes</h2>
         <dl>
-          <div><dt>{precomputedDemo ? "Precomputed demo" : "Local benchmark"}</dt><dd>{precomputedDemo ? "Compare four models on verified, saved results." : "Fit any missing runs for the pinned electricity benchmark."}</dd></div>
+          <div><dt>{precomputedDemo ? "Precomputed demo" : "Local benchmark"}</dt><dd>{precomputedDemo ? "Compare five models, including Amazon Chronos-Bolt Small, on verified saved forecasts." : "Evaluate the pinned electricity benchmark. Chronos-Bolt needs its pinned checkpoint and optional CPU dependencies for local inference."}</dd></div>
           <div><dt>Exploratory scenario</dt><dd>Rescore saved forecasts with your own shock. Results stay separate from the benchmark.</dd></div>
           <div><dt>Local live CSV analysis</dt><dd>Fit Seasonal Naive and LightGBM on an hourly CSV using the optional live profile.</dd></div>
         </dl>

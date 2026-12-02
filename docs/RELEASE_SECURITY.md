@@ -23,3 +23,9 @@ The current Debian security repository offered upgrades for `passwd` and `login.
 The exposure review is based on installed linkage and the application’s request paths. The findings remain tracked at the package level.
 
 Gitleaks found no secrets in Git history or the release changes. npm audit and pip-audit reported no known vulnerabilities in the checked frontend and production Python dependencies.
+
+## Chronos feature branch
+
+The pinned offline stack produced 11 PyPI audit entries across eight unique advisories in Transformers 4.57.6 and PyTorch 2.10.0. Several concern loading untrusted models, checkpoints, tokenizer or generation files, and one concerns TorchScript. These packages and the weight file are absent from both candidate production images. The optional offline evaluator accepts only the exact hash-verified Amazon config and safetensors, loads locally with remote code disabled, and has no CSV or public model-loading endpoint. Keep that dedicated environment offline during preparation and use trusted local files. The audit still applies to other uses of the pinned packages. Upgrading either dependency requires a new reproducibility check against the frozen recorded forecasts. [Pinned source and offline setup](CHRONOS.md)
+
+Candidate scans on 2 December found zero known npm or production Python dependency advisories and no Gitleaks findings. Trivy reported zero critical and 53 high-severity package findings per Debian image, with 13 unique advisories and no fixed Debian package versions listed. The runtime exposure and mitigation review above still applies.

@@ -138,7 +138,8 @@ def test_saved_outcomes_keep_clean_forecasts_bounds_and_scores():
     report = run_saved_exploration(matrix, saved, shock)
     assert matrix == original and report == run_saved_exploration(matrix, saved, shock)
     zero_report = run_saved_exploration(matrix, saved, compile_scenario("Increase by 0% on leads 3–5", DEMO))
-    for cell in report["cells"][4:]:
+    model_count = len(matrix["rows"])
+    for cell in report["cells"][model_count:]:
         clean = next(row for row in report["cells"] if row["model"] == cell["model"] and row["scenario"] == "clean")
         for fold, baseline in zip(cell["folds"], clean["folds"], strict=True):
             for changed, base in zip(fold["points"], baseline["points"], strict=True):
@@ -147,7 +148,7 @@ def test_saved_outcomes_keep_clean_forecasts_bounds_and_scores():
                 assert changed["scoring_target"] == base["observed"] * (1.125 if 3 <= changed["lead"] <= 5 else 1)
         errors = [abs(p["forecast"] - p["scoring_target"]) for fold in cell["folds"] for p in fold["points"]]
         assert cell["mae"] == fsum(errors) / len(errors) and cell["affected_count"] == 84
-    for clean, zero in zip(zero_report["cells"][:4], zero_report["cells"][4:], strict=True):
+    for clean, zero in zip(zero_report["cells"][:model_count], zero_report["cells"][model_count:], strict=True):
         for key in ("mae", "signed_error", "score_count", "folds"):
             assert zero[key] == clean[key]
         assert zero["interval"]["coverage_percent"] == clean["interval"]["coverage_percent"]
@@ -258,7 +259,7 @@ def test_production_demo_confirmation_is_bounded_and_frozen_routes_unchanged(sit
         assert client.post(DEMO_PATHS[1], json={**payload, "scenario": {**preview["scenario"], "severity": 1}}, headers=ORIGIN_HEADER).status_code == 422
         response = client.post(DEMO_PATHS[1], json=payload, headers=ORIGIN_HEADER)
         assert response.status_code == 200 and response.headers["cache-control"] == "no-store"
-        assert response.json()["unit"] == "MW" and len(response.json()["cells"]) == 8
+        assert response.json()["unit"] == "MW" and len(response.json()["cells"]) == 10
         assert client.get("/api/v1/demo/survival").content == old
         assert client.post("/api/v1/custom/exploration/run", json={}, headers=ORIGIN_HEADER).status_code == 405
 

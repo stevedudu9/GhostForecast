@@ -275,6 +275,7 @@ def main():
     parser = argparse.ArgumentParser(description=__doc__)
     parser.add_argument("--origin", default="http://127.0.0.1:8080")
     parser.add_argument("--container", required=True)
+    parser.add_argument("--image", default="ghostforecast-live:local")
     parser.add_argument("--expect-timeout", action="store_true")
     args = parser.parse_args()
     origin = urlsplit(args.origin)
@@ -283,7 +284,7 @@ def main():
         parser.error("Use a local HTTP origin with an explicit port.")
     verify = Verify(args.origin, args.container)
     flags = verify.docker("inspect", "--format", "{{.Config.Image}} {{.HostConfig.ReadonlyRootfs}}", args.container).strip()
-    assert flags == "ghostforecast-live:local true", "Run this verifier against the read-only local live profile."
+    assert flags == f"{args.image} true", "Run this verifier against the read-only local live profile."
     assert json.loads(verify.docker("inspect", "--format", "{{json .Mounts}}", args.container)) == []
     original_filesystem = verify.docker("diff", verify.container)
     assert set(original_filesystem.splitlines()) <= {"C /usr", "C /usr/sbin", "A /usr/sbin/docker-init"}

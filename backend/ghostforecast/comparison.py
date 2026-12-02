@@ -12,6 +12,7 @@ from typing import Literal, TypeVar
 from pydantic import TypeAdapter, ValidationError
 from threadpoolctl import threadpool_limits
 
+from .chronos_model import ChronosError
 from .data import DemoDataset
 from .diagnostics import ShockDiagnostics, SignedErrors, clean_signed_errors, shock_diagnostics
 from .evaluation import (
@@ -101,7 +102,7 @@ def _measure_fit(
         failure_reason = "Available history is incomplete or below the minimum training length."
     elif failure:
         cause = failure.__cause__
-        failure_reason = str(cause) if isinstance(cause, InsufficientOutageHistory) else "The forecast fit failed."
+        failure_reason = str(cause) if isinstance(cause, (InsufficientOutageHistory, ChronosError)) else "The forecast fit failed."
     execution = ModelExecution(
         model_id, MODEL_ADAPTERS[model_id].label, dataset.metadata.sha256,
         "ready" if run is not None else "unavailable", (perf_counter() - start) * 1000,

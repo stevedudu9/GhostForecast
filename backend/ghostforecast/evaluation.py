@@ -7,6 +7,7 @@ from dataclasses import asdict, dataclass, replace
 from datetime import datetime, timedelta, timezone
 from importlib.metadata import version
 
+from .chronos_model import DEPENDENCIES as CHRONOS_DEPENDENCIES
 from .data import HOUR, DatasetMetadata, DemoDataset, Observation
 from .models import MODEL_ADAPTERS, ForecastAdapter, ModelId
 
@@ -163,4 +164,6 @@ def model_run_id(
         identity["fit_protocol"] = {"blas_threads": 1, "scipy": version("scipy"), "coreforecast": version("coreforecast")}
     if model_id == ModelId.LIGHTGBM:
         identity["dependencies"]["lightgbm"] = version("lightgbm")
+    if model_id == ModelId.CHRONOS_BOLT:
+        identity["dependencies"].update(CHRONOS_DEPENDENCIES)
     return hashlib.sha256(json.dumps(identity, sort_keys=True).encode("utf-8")).hexdigest()

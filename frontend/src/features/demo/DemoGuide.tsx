@@ -5,7 +5,7 @@ import "./product.css";
 
 export const demoSteps = [
   { id: "dataset", label: "Dataset", instruction: "Start with the pinned New England hourly demand series." },
-  { id: "backtest", label: "Backtest", instruction: "Compare the four models, then pick a daily fold to inspect its forecasts and observed demand." },
+  { id: "backtest", label: "Backtest", instruction: "Compare the five models, then pick a daily fold to inspect its forecasts and observed demand." },
   { id: "stress", label: "Stress test", instruction: "Choose Outcome shock and +25%, then run the test. Compare clean and stressed MAE." },
   { id: "survival", label: "Survival matrix", instruction: "Switch to empirical coverage and open a cell to inspect its forecasts and scored targets." },
   { id: "investigator", label: "Investigator", instruction: "Ask which model is most reliable, then follow a source link to check the evidence." },
@@ -113,9 +113,10 @@ export function Methodology() {
     <section className="panel methods-panel" aria-labelledby="protocol-heading">
       <h2 id="protocol-heading">How the demo evaluates forecasts</h2>
       <ul>
-        <li>Four models score the same 28 daily origins and 24-hour horizons. Each fit sees only data available by its cutoff. Weekly Seasonal Naive is the reference.</li>
+        <li>Five models score the same 28 daily origins and 24-hour horizons. Each run sees only data available by its cutoff. Weekly Seasonal Naive is the reference.</li>
+        <li>Chronos-Bolt Small uses a fixed Amazon checkpoint. Its pretraining overlap with the EIA series is unknown. The public demo serves saved forecasts.</li>
         <li>Interval calibration uses earlier out-of-sample forecast errors. The final evaluation never supplies calibration targets.</li>
-        <li>Outcome shocks change simulated scoring targets. Historical outages mask earlier inputs and refit against the original scoring targets.</li>
+        <li>Outcome shocks change simulated scoring targets. Historical outages mask earlier inputs and regenerate forecasts against the original scoring targets.</li>
       </ul>
       <h2>Limitations</h2>
       <ul>

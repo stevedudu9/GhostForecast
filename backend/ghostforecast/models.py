@@ -6,6 +6,7 @@ from typing import Protocol
 import numpy as np
 from statsforecast.models import AutoARIMA, AutoETS, SeasonalNaive
 
+from .chronos_model import ChronosAdapter
 from .lightgbm_model import HISTORY_HOURS, LIGHTGBM_SETTINGS, predict_lightgbm
 from .model_ids import ModelId
 
@@ -61,6 +62,7 @@ MODEL_ADAPTERS = {
         ("start_p", 1), ("start_q", 1), ("start_P", 1), ("start_Q", 1),
     )),
     ModelId.LIGHTGBM: LightGBMAdapter(),
+    ModelId.CHRONOS_BOLT: ChronosAdapter(),
 }
 
 

@@ -7,9 +7,10 @@ export const modelChoices = [
   { id: "auto_ets", label: "AutoETS" },
   { id: "auto_arima", label: "AutoARIMA" },
   { id: "lightgbm", label: "LightGBM" },
+  { id: "chronos_bolt", label: "Chronos-Bolt Small" },
 ] as const;
 
-export const challengerIds = ["auto_ets", "auto_arima", "lightgbm"] as const;
+export const challengerIds = modelChoices.filter(({ id }) => id !== "seasonal_naive").map(({ id }) => id);
 
 export type ModelExecution = {
   model_id: ModelId;

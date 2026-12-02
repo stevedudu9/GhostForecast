@@ -56,6 +56,7 @@ function BacktestEvidence({ run, foldIndex, setFoldIndex, comparison }: {
     auto_ets: "AutoETS refits on the available history with a fixed 24-hour seasonal period.",
     auto_arima: "AutoARIMA refits on the available history with a fixed 24-hour seasonal period.",
     lightgbm: "LightGBM fits one direct model per fold. Each lead uses the same demand cutoff and its own known calendar features.",
+    chronos_bolt: "Amazon Chronos-Bolt Small uses up to 2,048 available hours and predicts the median. Intervals use GhostForecast’s separate clean calibration.",
   }[run.config.model_id];
 
   return (

@@ -8,3 +8,4 @@ class ModelId(StrEnum):
     AUTO_ETS = "auto_ets"
     AUTO_ARIMA = "auto_arima"
     LIGHTGBM = "lightgbm"
+    CHRONOS_BOLT = "chronos_bolt"

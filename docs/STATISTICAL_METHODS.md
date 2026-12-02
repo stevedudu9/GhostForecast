@@ -1,5 +1,7 @@
 # Statistical methods
 
+The five-model Chronos branch uses the same frozen rolling origins, targets, publication lag, calibration rank and scenarios described below. Chronos-Bolt Small contributes the native median from a fixed checkpoint with up to 2,048 available history hours. All interval comparisons use the same lead-specific conformal method. Pretraining overlap with EIA-930 ISO New England is unknown. [Frozen Chronos protocol and replay results](CHRONOS.md)
+
 This document specifies the frozen electricity benchmark. [Local custom analysis](CUSTOM_ANALYSIS.md#statistical-protocol) defines the separate hourly protocol for uploads.
 
 User-defined experiments keep the clean reference and calibration fixed. Outcome shocks reuse clean forecasts. Live historical outages refit using the same origin cutoffs and score against the original observations. [Scenario explorer protocol](SCENARIO_EXPLORER.md#statistical-rules)

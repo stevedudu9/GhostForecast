@@ -5,7 +5,7 @@ export type ForecastPoint = {
   forecast_mw: number;
 };
 
-export type ModelId = "seasonal_naive" | "auto_ets" | "auto_arima" | "lightgbm";
+export type ModelId = "seasonal_naive" | "auto_ets" | "auto_arima" | "lightgbm" | "chronos_bolt";
 
 export type Fold = {
   issue_at: string;
