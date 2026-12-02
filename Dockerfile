@@ -41,12 +41,12 @@ COPY deployment/runtime.lock /app/runtime.lock
 RUN pip install --disable-pip-version-check --no-cache-dir --only-binary=:all: --require-hashes -r runtime.lock \
     && pip check
 COPY deployment/bundle.py deployment/serve.py /app/deployment/
-COPY backend/ghostforecast/investigator.py backend/ghostforecast/scenario_*.py backend/ghostforecast/statistical.py /app/ghostforecast/
+COPY backend/ghostforecast/investigator.py backend/ghostforecast/scenario_*.py backend/ghostforecast/statistical.py backend/ghostforecast/model_ids.py backend/ghostforecast/vulnerability*.py /app/ghostforecast/
 COPY LICENSE /app/LICENSE
 COPY --from=data /verified /app/bundle
 EXPOSE 8080
-HEALTHCHECK --interval=30s --timeout=3s --start-period=10s --retries=3 \
-  CMD ["python", "-c", "import os, urllib.request; host = os.environ.get('GHOSTFORECAST_ALLOWED_HOSTS', 'localhost').split(',')[0].strip(); url = f\"http://127.0.0.1:{os.environ['PORT']}/api/health\"; urllib.request.urlopen(urllib.request.Request(url, headers={'Host': host}), timeout=2).close()"]
+HEALTHCHECK --interval=30s --timeout=8s --start-period=30s --retries=3 \
+  CMD ["python", "-c", "import os, socket; host = os.environ.get('GHOSTFORECAST_ALLOWED_HOSTS', 'localhost').split(',')[0].strip(); sock = socket.create_connection(('127.0.0.1', int(os.environ['PORT'])), timeout=5); sock.sendall(f'GET /api/health HTTP/1.1\\r\\nHost: {host}\\r\\nConnection: close\\r\\n\\r\\n'.encode()); raise SystemExit(sock.makefile('rb').readline().split()[1:2] != [b'200'])"]
 
 FROM runtime-base AS live
 ENV OMP_NUM_THREADS=1 OPENBLAS_NUM_THREADS=1 MKL_NUM_THREADS=1

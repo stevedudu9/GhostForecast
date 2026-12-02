@@ -3,6 +3,7 @@
 from collections.abc import Callable, Iterable, Sequence
 from dataclasses import asdict, dataclass, replace
 from math import fsum, isfinite
+import re
 from typing import Protocol
 
 
@@ -44,6 +45,7 @@ class Investigation:
     model: str = "seasonal_naive"
     scenario: str = "outage_recent_24h"
     mode: str = "deterministic"
+    search_id: str | None = None
 
 
 @dataclass(frozen=True)
@@ -67,9 +69,14 @@ def parse_investigation(
                "scenario": set(scenarios), "mode": ("deterministic", "provider")}
     values = {}
     for key, value in pairs:
+        if key == "search_id" and key not in values and re.fullmatch(r"[0-9a-f]{64}", value):
+            values[key] = value
+            continue
         if key in values or key not in allowed or value not in allowed[key]:
             raise InvalidInvestigation("Choose a supported question, priority, model, scenario and explanation mode.")
         values[key] = value
+    if "search_id" in values and values.get("question") != "vulnerability":
+        raise InvalidInvestigation("Search evidence requires the vulnerability question.")
     default_priority = {"intervals": "uncertainty", "model_failure": "scenario"}.get(values.get("question"))
     if default_priority:
         values.setdefault("priority", default_priority)
@@ -311,18 +318,36 @@ def _vulnerability_findings_from_search(result: object, unit: str) -> list[Findi
     frozen preset cells are labelled "frozen benchmark".
     """
     # Import here to avoid circular imports at module load time.
-    from .vulnerability import VulnerabilitySearchResult, ThresholdFinding, VulnerabilityCell  # noqa: PLC0415
+    from .vulnerability import VulnerabilitySearchResult
 
     if not isinstance(result, VulnerabilitySearchResult):
         return [_finding(
             "vuln-no-data",
-            "Vulnerability search not run",
-            "Run a vulnerability search from the Vulnerability panel to populate this finding.",
+            "Vulnerability search evidence unavailable",
+            "This saved result may have expired. Run the grid again from Vulnerability search.",
             kind="unavailable",
         )]
 
     findings: list[Finding] = []
     search_id = result.search_id
+    def evidence(cells):
+        sources = []
+        for cell in cells:
+            sources.append(f"search:{search_id}:{cell.model_id}:{cell.severity_percent}:{cell.first_lead}:{cell.last_lead}")
+            if cell.is_frozen_preset:
+                sources.append(f"{cell.model_id}:outcome_{cell.severity_percent}")
+        return tuple(dict.fromkeys(sources))
+
+    worst = max((cell for cell in result.cells if cell.degradation_percent is not None),
+                key=lambda cell: cell.degradation_percent, default=None)
+    if worst:
+        scope = "frozen benchmark" if worst.is_frozen_preset else "exploratory"
+        findings.append(Finding("vuln-overall", "observed",
+            "Largest relative deterioration in the tested grid",
+            f"{worst.model_id} reached {worst.stressed_mae_mw:,.2f} {unit} MAE "
+            f"({worst.degradation_percent:+,.2f}%) over {worst.score_count} scores at "
+            f"{worst.severity_percent}%, leads {worst.first_lead}–{worst.last_lead} ({scope}).",
+            evidence((worst,))))
     n_sev = result.grid_shape.severity_count
     n_win = result.grid_shape.window_count
     n_cells = result.grid_shape.cell_count
@@ -374,14 +399,16 @@ def _vulnerability_findings_from_search(result: object, unit: str) -> list[Findi
                     ),
                     kind="observed",
                 ))
+                findings[-1] = replace(findings[-1], sources=evidence((wc,)))
 
         # MAE breach summary
         if tf.min_breach_severity is not None:
-            breach_windows = sorted({(c.first_lead, c.last_lead) for c in tf.breach_cells})
+            first_breaches = [c for c in tf.breach_cells if c.severity_percent == tf.min_breach_severity]
+            breach_windows = sorted({(c.first_lead, c.last_lead) for c in first_breaches})
             win_text = "; ".join(f"leads {f}–{l}" for f, l in breach_windows)
             preset_flags = {
                 "frozen benchmark" if c.is_frozen_preset else "exploratory"
-                for c in tf.breach_cells
+                for c in first_breaches
             }
             preset_note = " and ".join(sorted(preset_flags))
             mono_note = (
@@ -403,6 +430,7 @@ def _vulnerability_findings_from_search(result: object, unit: str) -> list[Findi
                 ),
                 kind="observed",
             ))
+            findings[-1] = replace(findings[-1], sources=evidence(first_breaches))
         else:
             findings.append(_finding(
                 f"vuln-no-breach-{tf.model_id.value}",
@@ -420,18 +448,19 @@ def _vulnerability_findings_from_search(result: object, unit: str) -> list[Findi
 
         # Coverage breach summary
         if tf.min_coverage_breach_severity is not None:
-            cov_windows = sorted({(c.first_lead, c.last_lead) for c in tf.coverage_breach_cells})
+            first_shortfalls = [c for c in tf.coverage_breach_cells if c.severity_percent == tf.min_coverage_breach_severity]
+            cov_windows = sorted({(c.first_lead, c.last_lead) for c in first_shortfalls})
             cov_win_text = "; ".join(f"leads {f}–{l}" for f, l in cov_windows)
             cov_preset_flags = {
                 "frozen benchmark" if c.is_frozen_preset else "exploratory"
-                for c in tf.coverage_breach_cells
+                for c in first_shortfalls
             }
             cov_preset_note = " and ".join(sorted(cov_preset_flags))
             findings.append(_finding(
                 f"vuln-cov-{tf.model_id.value}",
-                f"{model_label} · Smallest tested severity causing coverage deficit",
+                f"{model_label} · Smallest nonzero severity with a coverage deficit",
                 (
-                    f"The smallest tested severity causing coverage deficit > 0 "
+                    f"The smallest nonzero tested severity with coverage below the nominal target "
                     f"was {tf.min_coverage_breach_severity}%. "
                     f"Triggered at: {cov_win_text}. "
                     f"These cells are labelled {cov_preset_note}. "
@@ -439,6 +468,7 @@ def _vulnerability_findings_from_search(result: object, unit: str) -> list[Findi
                 ),
                 kind="observed",
             ))
+            findings[-1] = replace(findings[-1], sources=evidence(first_shortfalls))
         elif any(
             c.coverage_percent is not None for c in model_cells
         ):
@@ -549,7 +579,7 @@ def investigate(
                               _interval_text(cell, unit) if cell.interval else "Matching calibration or scoring evidence is unavailable.",
                               (cell,), kind="observed" if cell.interval else "unavailable") for cell in focus]
     if query.question == "vulnerability":
-        if vulnerability_result is not None:
+        if vulnerability_result is not None or query.search_id:
             diagnosis = _vulnerability_findings_from_search(vulnerability_result, unit)
         elif relative:
             largest = max(change for change, _ in relative)
@@ -571,7 +601,7 @@ def investigate(
     raw_order, mode, fallback = _provider_order(query, provider, answer)
     by_id = {item.id: item for item in answer}
     return {
-        "dataset_sha256": matrix["dataset"]["sha256"], "query": asdict(query),
+        "dataset_sha256": matrix["dataset"]["sha256"], "query": {k: v for k, v in asdict(query).items() if v is not None},
         "mae_tolerance_multiplier": matrix["mae_tolerance_multiplier"],
         "models": [{"id": model, "label": cells[model, "clean"].model_label} for model in models],
         "scenarios": [{"id": id, "label": cells[models[0], id].scenario_label} for id in scenarios],

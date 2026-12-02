@@ -2,7 +2,7 @@
 
 The Investigator reads the verified archive and uses the read-only demo endpoints. The pinned public checkpoint predates this Investigator implementation. [Investigator guide](INVESTIGATOR.md)
 
-The default `production` target serves the guided React demo, deterministic Investigator, and Scenario Explorer for saved forecasts. It omits model-fitting packages and the upload UI. The explicit `live` target additionally serves the custom workspace and its bounded analysis API on the same origin. Both targets share the verified bundle containing the prepared data, four clean runs, 16 outage runs, four calibration runs, and 101 saved API responses. The build and startup verify the archive and its protocol versions. [Submission release checklist](SUBMISSION.md)
+The default `production` target serves the guided React demo, deterministic Investigator, Scenario Explorer, and Vulnerability search. It omits model-fitting packages and the upload UI. The explicit `live` target additionally serves the custom workspace and its bounded analysis API on the same origin. Both targets share the verified bundle containing the prepared data, four clean runs, 16 outage runs, four calibration runs, and 102 saved API responses. The new response contains search defaults. All 101 previous responses and all benchmark and calibration records match byte for byte. The build and startup verify the archive and its protocol versions. [Submission release checklist](SUBMISSION.md)
 
 ## Prepare or obtain the release bundle
 
@@ -29,7 +29,23 @@ The benchmark and calibration commands can fit missing local records and take se
 
 Use a Linux Docker engine with Compose v2. The tested platform is `linux/amd64`. The build pins its Python and Node base image digests, installs the npm lockfile and checks production Python wheel hashes. The image serves only the files needed for the demo. The Compose example publishes to loopback and runs the application with a read-only filesystem, a non-root UID, dropped capabilities and no new privileges. [Docker multi-stage builds](https://docs.docker.com/build/building/multi-stage/)
 
-The release candidate pins Python 3.12.16 on Debian 13 and applies the exact published `libzstd1` security update. Trivy 0.76.2 reported zero critical findings and 53 high-severity Debian package findings in each final image on 1 December 2026. Debian listed no fixed versions for those remaining findings in the scan database. Review the residual advisories before public deployment and recheck the pinned base when vendor fixes become available.
+The release candidate pins Python 3.12.16 on Debian 13 and applies the exact published `libzstd1` security update. The release review covers inherited package advisories, deployment exposure, and alternative compatible runtimes. [Release security review](RELEASE_SECURITY.md)
+
+### Vulnerability search in production
+
+Both images score the same archived clean points and prediction intervals. POST to `/api/v1/demo/vulnerability-search` submits a same-origin JSON grid up to 4 KiB. A request may contain up to four distinct models, 20 distinct severities and 20 distinct windows, for at most 1,600 model cells. One search runs at a time. Concurrent submissions receive HTTP 429 and can retry. The service checks a 12-second scoring budget between severity batches. It retains at most six results in process for 15 minutes. Investigator links resolve those results by search ID. An expired or evicted result can be recreated by running the grid again.
+
+The warm local demo was tested on 2 December with Docker capped at 0.1 CPU and 512 MiB, comparable to Render Free. The default grid (140 cells with intervals) took 0.74 s median over eight requests, with a 0.50–0.99 s range. The largest grid (1,600 cells with intervals) took 5.00 s median over three requests, with a 4.42–7.13 s range. An eight-request burst admitted one and rejected seven with HTTP 429. All 19 concurrent health probes returned 200, with 0.16 s median and 0.75 s maximum. The cgroup peaked at 49.1 MiB after retaining six maximum-sized results and recorded no out-of-memory events. These times exclude hosted network and cold-start delay. [Render compute plans](https://render.com/docs/compute-plans)
+
+For an isolated test on Windows, choose a short writable scratch parent. The archived member filenames are long enough to exceed a Windows path limit under deeply nested temporary directories.
+
+```powershell
+$testRoot = Join-Path $env:USERPROFILE ('Documents\Codex\gft-' + [guid]::NewGuid().ToString('N').Substring(0, 8))
+New-Item -ItemType Directory $testRoot | Out-Null
+$env:TEMP = $testRoot
+$env:TMP = $testRoot
+.\.venv\Scripts\python.exe -m pytest backend deployment/tests --basetemp (Join-Path $testRoot 'pytest')
+```
 
 ```powershell
 $env:DEMO_BUNDLE_SHA256 = (Get-Content release/demo-v1.sha256).Trim()
@@ -91,7 +107,7 @@ docker compose -f compose.yaml up --build -d --wait
 Invoke-RestMethod http://127.0.0.1:8080/api/health
 ```
 
-For a future authorized Render rollback, open the service's **Deploys** page, find the last verified demo deploy, and choose **Rollback**. The currently published demo checkpoint is `9beb7ce`. The local `d9a1b7b` checkpoint also builds the demo-only image and includes the Investigator. If the old build artifact has expired, manually deploy the verified commit using the default Docker target. Verify the health endpoint and a saved benchmark response after the rollback. [Render rollbacks](https://render.com/docs/rollbacks)
+For a future authorized Render rollback, use the service's **Deploys** page and choose the last verified deploy. The public branch remains at `9beb7ce`. The local pre-search checkpoint `3b9edb4` has its original archive and digest and builds the demo with the Investigator and Scenario Explorer. Roll back the image, source, and bundle together. Verify `/api/health` and a saved benchmark response after rollback. [Render rollbacks](https://render.com/docs/rollbacks)
 
 ## Deploy on Render Free
 
@@ -108,9 +124,9 @@ For a future authorized Render rollback, open the service's **Deploys** page, fi
 
 2. **Review the existing Free service.** In the Render Dashboard confirm `ghostforecast-demo` uses the intended GitHub repository, `main`, the root `render.yaml` and the **Free** plan. For a fresh setup, use **New → Blueprint** and review the proposed service and usage limits before applying it. [Blueprint settings](https://render.com/docs/blueprint-spec) · [Free usage limits](https://render.com/docs/free)
 
-3. **Deploy the selected commit.** Apply the Blueprint only after confirming the Free preview. Render passes `DEMO_BUNDLE_SHA256` from the Blueprint to Docker as a build argument. Expect the build log to report 24 verified records and 101 API responses. The service listens on `0.0.0.0:10000` and passes the HTTP probe at `/api/health`. The app adds the exact platform-provided `RENDER_EXTERNAL_HOSTNAME` to its host allowlist. Auto-deploy is off. To release an updated verified commit later, deploy it explicitly from the service's dashboard and sync any changed Blueprint settings. [Docker build variables](https://render.com/docs/docker#environment-variable-translation) · [Render default environment variables](https://render.com/docs/environment-variables) · [HTTP health checks](https://render.com/docs/health-checks)
+3. **Deploy the selected commit after approval.** Confirm the Free plan and sync the candidate’s `DEMO_BUNDLE_SHA256` from the Blueprint before selecting the commit. Expect the build log to report 24 verified records and 102 API responses. The service listens on `0.0.0.0:10000` and exposes `/api/health`. The app adds the exact platform-provided `RENDER_EXTERNAL_HOSTNAME` to its host allowlist. Auto-deploy is off. [Docker build variables](https://render.com/docs/docker#environment-variable-translation) · [Render default environment variables](https://render.com/docs/environment-variables) · [HTTP health checks](https://render.com/docs/health-checks)
 
-4. **Verify the public demo.** Use the HTTPS hostname shown by Render. Open `/api/health` and confirm `{"status":"ok"}`. Choose **Start guided demo**, follow it through the Investigator, and preview and confirm a Scenario Explorer run. Verify that the app remains on saved benchmark data and exposes no live CSV entry. Render Free can sleep after 15 minutes without inbound traffic, and the first request after sleep can take about a minute. Verify the warm app before a live walkthrough. [Render Free behavior](https://render.com/docs/free)
+4. **Verify the public demo.** Open the HTTPS health endpoint, run the guided demo, and preview and confirm a Scenario Explorer run. Open **Vulnerability**, run the default grid, then follow the Investigator link and a search-cell evidence link. Confirm the demo uses saved evidence and exposes no live CSV entry. Render Free can sleep after 15 minutes without traffic. Verify the warm app before a live walkthrough. [Render Free behavior](https://render.com/docs/free)
 
 ### Public demo scope
 

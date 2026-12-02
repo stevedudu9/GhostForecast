@@ -222,10 +222,10 @@ export default function App() {
         <nav aria-label="Main navigation" className="navigation">
           {views.map((target) => (
             <a key={target} href={`#${target}`} aria-current={view === target ? "page" : undefined}
-              aria-label={target === "survival" || target === "investigator" ? titles[target] : undefined}>
+              aria-label={target === "survival" || target === "investigator" || target === "vulnerability" ? titles[target] : undefined}>
               <NavIcon view={target} />
-              {target === "survival" || target === "investigator"
-                ? <><span className="nav-wide">{titles[target]}</span><span className="nav-short">{target === "survival" ? "Matrix" : "Audit"}</span></>
+              {target === "survival" || target === "investigator" || target === "vulnerability"
+                ? <><span className="nav-wide">{titles[target]}</span><span className="nav-short">{target === "survival" ? "Matrix" : target === "investigator" ? "Audit" : "Search"}</span></>
                 : titles[target]}
             </a>
           ))}
@@ -268,7 +268,7 @@ export default function App() {
               : void runStress(outagePreset, fetchOutageModel, setOutageGroup, true)}
             foldIndex={foldIndex} setFoldIndex={setFoldIndex} />
         ) : view === "survival" ? <SurvivalMatrix /> : view === "investigator" ? <Investigator /> : view === "vulnerability" ? (
-          <VulnerabilityPanel baselineLoaded={run !== null} />
+          <VulnerabilityPanel baselineLoaded={savedDemo || run !== null} />
         ) : run ? (
           <Backtest baseline={run} entries={cleanEntries} model={model} setModel={setModel}
             retry={(id) => void loadChallenger(id, run)} foldIndex={foldIndex} setFoldIndex={setFoldIndex} />

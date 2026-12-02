@@ -27,6 +27,11 @@ function matrixUrl(source: EvidenceSource, finding: InvestigationFinding) {
 
 function EvidenceLinks({ finding, evidence }: { finding: InvestigationFinding; evidence: InvestigationReport["evidence"] }) {
   const links = finding.sources.flatMap((id) => {
+    if (id.startsWith("search:")) {
+      const [, search_id, model, severity, first, last] = id.split(":");
+      const query = new URLSearchParams({ search_id, model, severity, first, last });
+      return [<li key={id}><a href={`#vulnerability?${query}`}>Search cell · {severity}% · leads {first}–{last}</a></li>];
+    }
     const source = evidence[id];
     if (!source) return [];
     const text = `${source.model_label} · ${source.scenario_label}${source.issue_at ? ` · ${timeUtc(source.issue_at)} UTC` : ""}`;
@@ -39,7 +44,7 @@ function EvidenceLinks({ finding, evidence }: { finding: InvestigationFinding; e
 
 function FindingCard({ finding, evidence }: { finding: InvestigationFinding; evidence: InvestigationReport["evidence"] }) {
   return <article className="investigator-finding" data-kind={finding.kind}>
-    <p className="investigator-kicker">{kindLabel[finding.kind]}</p>
+    <p className="investigator-kicker">{finding.kind === "observed" && finding.id.startsWith("vuln-") ? "Computed search finding" : kindLabel[finding.kind]}</p>
     <h3>{finding.title}</h3>
     <p>{finding.text}</p>
     <EvidenceLinks finding={finding} evidence={evidence} />
@@ -51,9 +56,9 @@ function initialSelection(): Partial<Investigation> & { search_id?: string } {
   const model = params.get("model");
   const scenario = params.get("scenario");
   const search_id = params.get("search_id") ?? undefined;
-  if (!model || !scenario) return { search_id };
   const question = params.get("question") as Investigation["question"] | null;
   const priority = params.get("priority") as Investigation["priority"] | null;
+  if (!model || !scenario) return { question: question ?? undefined, priority: priority ?? undefined, search_id };
   return { model: model as Investigation["model"], scenario,
     question: question ?? "model_failure", priority: priority ?? "scenario", search_id };
 }
@@ -84,8 +89,9 @@ export default function Investigator() {
 
   useEffect(() => {
     if (report && !busy && !error && submitted.current) {
-      const { question, priority, model, scenario } = report.query;
+      const { question, priority, model, scenario, search_id } = report.query;
       const params = new URLSearchParams({ question, priority, model, scenario });
+      if (search_id) params.set("search_id", search_id);
       window.history.replaceState(null, "", `#investigator?${params}`);
       answer.current?.focus();
       submitted.current = false;
@@ -111,7 +117,7 @@ export default function Investigator() {
         <select id="audit-question" value={selection.question} disabled={busy} onChange={(event) => {
           const question = event.target.value as Investigation["question"];
           const priority = question === "intervals" ? "uncertainty" : question === "model_failure" ? "scenario" : "worst_stressed_accuracy";
-          setSelection({ ...selection, question, priority,
+          setSelection({ ...selection, question, priority, search_id: question === "vulnerability" ? report.query.search_id : undefined,
             scenario: question === "outages" && !selection.scenario.startsWith("outage_") ? "outage_recent_24h" : selection.scenario });
         }}>{questions.map(({ id, label }) => <option key={id} value={id}>{label}</option>)}</select></div>
       <div className="investigator-field"><label htmlFor="audit-priority">Recommendation priority</label>

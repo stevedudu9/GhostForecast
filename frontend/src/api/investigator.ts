@@ -22,6 +22,7 @@ export type Investigation = {
   model: ModelId;
   scenario: string;
   mode: "deterministic" | "provider";
+  search_id?: string;
 };
 
 export type InvestigationFinding = {

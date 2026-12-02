@@ -4,7 +4,7 @@
 
 GhostForecast is a forecast reliability lab for analysts who need to know how their forecasts behave when demand jumps or recent measurements disappear. It backtests four models, tests controlled disruptions, and makes every comparison inspectable down to one fold and one forecast lead.
 
-The [hosted electricity demo](https://ghostforecast-demo.onrender.com/) runs a previously published build. The Docker quickstart below runs the release in this checkout. No account or API key is needed for the demo.
+The [hosted electricity demo](https://ghostforecast-demo.onrender.com/) runs a previously published build. The Docker quickstart below runs the release candidate, including Vulnerability search. No account or API key is needed for the demo.
 
 ![GhostForecast guided backtest showing model controls, MAE and a forecast chart](docs/images/backtest.png)
 
@@ -99,13 +99,13 @@ Data source: U.S. Energy Information Administration, Hourly Electric Grid Monito
 
 ## Attribution and submission
 
-GhostForecast is Steve’s solo project for Kiroween 2026’s Frankenstein category. Codex implemented and verified the work recorded here, including the tracked specs and steering. The presence of those files does not establish Kiro usage. The Investigator is deterministic, and the optional provider interfaces ship without an active LLM integration.
+GhostForecast is Steve’s solo project for Kiroween 2026’s Frankenstein category. Codex developed the original application and completed the production release integration. Kiro designed and implemented automated vulnerability search and its tests and integrations in commit `432664d`. The Investigator runs deterministically with no configured LLM provider. [Kiro specification](.kiro/specs/vulnerability-search/requirements.md) · [Kiro implementation record](.kiro/specs/vulnerability-search/tasks.md)
 
 [Submission readiness](docs/SUBMISSION.md) · [Design system](docs/DESIGN_SYSTEM.md) · [MIT license](LICENSE)
 
 ## Vulnerability search (Kiro milestone)
 
-Navigate to **Vulnerability** to scan a parameter grid of outcome-shock magnitudes and lead windows against all four saved models. The search scores every cell, identifies the smallest tested shock that exceeds each model's deterioration tolerance (stressed MAE > 1.25 × clean MAE), and flags non-monotone profiles.
+Open **Vulnerability** in either Docker profile to scan outcome-shock magnitudes and lead windows against all four saved models. The search rescores archived forecasts and interval bounds, identifies the smallest tested shock that exceeds each model’s deterioration tolerance, and flags non-monotone profiles. Choose **Open in Investigator** to inspect the findings and follow their links back to exact search cells or frozen preset evidence.
 
 Verified results on the pinned EIA-930 benchmark (default grid: 7 severities × 5 windows = 35 cells per model):
 
@@ -116,10 +116,8 @@ Verified results on the pinned EIA-930 benchmark (default grid: 7 severities × 
 | AutoARIMA | 707.02 | 5% at leads 1–24 | 4,364.07 at 30% leads 1–24 | +517.25% |
 | LightGBM | 715.48 | 5% at leads 1–24 | 4,490.43 at 30% leads 1–24 | +527.61% |
 
-The frozen benchmark preset (+10%, leads 7–12) reproduces its original results exactly for all four models (diff = 0.00e+00). No monotone violations in the default grid. All results are empirical sensitivity under a specified simulation — no causal or probabilistic claims.
+All 12 frozen preset cells across the four models reproduce archived MAE, coverage, and mean Winkler scores exactly. The default grid had no flagged non-monotone tolerance profiles.
 
-Coverage: all four models show a coverage deficit at severity ≥ 5% for the full 1–24 window. At severity 30% leads 1–24, empirical coverage falls below 10% for Seasonal Naive (4.0%), AutoARIMA (5.5%), and LightGBM (2.8%). AutoETS retains higher coverage (72.8%) due to its systematic overforecast pattern on leads 7–12.
+All four models had a coverage shortfall at 5% in at least one window, the smallest nonzero severity tested. A model can also fall below nominal coverage on clean data. At 30% across all leads, observed coverage was 4.02% for Seasonal Naive, 72.77% for AutoETS, 5.51% for AutoARIMA, and 2.83% for LightGBM. These are empirical sensitivity results under the specified simulations.
 
-**Search execution time** (default grid, 4 models, with intervals): ~6.5 s mean on this machine. **Peak memory delta**: ~3 MB. The search is synchronous and stateless; it rescores saved artifacts without fitting.
-
-Kiro authored this feature. The release candidate at `3b9edb4` was developed by Codex.
+[Production performance and limits](docs/DEPLOYMENT.md#vulnerability-search-in-production) · [Release security review](docs/RELEASE_SECURITY.md)

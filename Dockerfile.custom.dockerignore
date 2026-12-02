@@ -14,3 +14,5 @@
 !backend/ghostforecast/lightgbm_model.py
 !backend/ghostforecast/statistical.py
 !backend/ghostforecast/scenario_*.py
+!backend/ghostforecast/model_ids.py
+!backend/ghostforecast/vulnerability*.py

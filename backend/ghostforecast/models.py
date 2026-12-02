@@ -1,20 +1,13 @@
 from collections.abc import Callable, Sequence
 from dataclasses import dataclass
 from datetime import datetime
-from enum import StrEnum
 from typing import Protocol
 
 import numpy as np
 from statsforecast.models import AutoARIMA, AutoETS, SeasonalNaive
 
 from .lightgbm_model import HISTORY_HOURS, LIGHTGBM_SETTINGS, predict_lightgbm
-
-
-class ModelId(StrEnum):
-    SEASONAL_NAIVE = "seasonal_naive"
-    AUTO_ETS = "auto_ets"
-    AUTO_ARIMA = "auto_arima"
-    LIGHTGBM = "lightgbm"
+from .model_ids import ModelId
 
 
 class ForecastAdapter(Protocol):

@@ -1,3 +1,4 @@
+from dataclasses import asdict
 from typing import Annotated
 
 from fastapi import Body, FastAPI, HTTPException, Request
@@ -15,6 +16,7 @@ from .outages import InputOutagePreset
 from .scenarios import OutcomeShockRun, OutcomeShockSeverity, run_outcome_shock
 from .scenario_http import DEMO_PATHS, SavedScenarioAPI
 from .survival import SCENARIO_BY_ID, CellEvidence, SurvivalMatrix, build_survival_matrix, survival_evidence, survival_intervals
+from .vulnerability_http import SEARCH_ID, SearchCache
 from .vulnerability import (
     DEFAULT_MODEL_IDS,
     DEFAULT_INCLUDE_INTERVALS,
@@ -28,6 +30,7 @@ from .vulnerability import (
     LEAD_MAX,
     LEAD_MIN,
     VulnerabilityGrid,
+    SavedSearchUnavailable,
     VulnerabilityGridError,
     VulnerabilitySearchResult,
     WindowSpec,
@@ -38,6 +41,7 @@ app = FastAPI(title="GhostForecast")
 model_results = DemoModelResults()
 calibration_results = CalibrationResults()
 saved_scenarios = SavedScenarioAPI()
+vulnerability_cache = SearchCache()
 
 
 @app.get("/api/health")
@@ -116,16 +120,10 @@ def demo_investigator(request: Request) -> dict:
 
     # Optional vulnerability search result — provided when the caller supplies a search_id
     # that matches a cached result stored on app.state.
-    vuln_result = None
-    search_id = request.query_params.get("search_id")
-    if search_id and query.question == "vulnerability":
-        cache: dict = getattr(request.app.state, "vulnerability_cache", {})
-        vuln_result = cache.get(search_id)
-
     return investigate(
         matrix, load_cell, query,
         getattr(request.app.state, "investigator_provider", None),
-        vulnerability_result=vuln_result,
+        vulnerability_result=vulnerability_cache.get(query.search_id),
     )
 
 
@@ -205,7 +203,6 @@ class VulnerabilitySearchDefaults(BaseModel):
 
 @app.post("/api/v1/demo/vulnerability-search")
 def demo_vulnerability_search(
-    request: Request,
     body: VulnerabilitySearchRequest,
 ) -> VulnerabilitySearchResult:
     dataset = _verified_dataset()
@@ -219,17 +216,20 @@ def demo_vulnerability_search(
         result = run_vulnerability_search(grid, model_results, dataset, calibration_results)
     except VulnerabilityGridError as error:
         raise HTTPException(status_code=422, detail={"errors": error.errors}) from error
-    # Cache the result for Investigator look-up by search_id (bounded in-process cache).
-    cache: dict = getattr(request.app.state, "vulnerability_cache", None)
-    if cache is None:
-        request.app.state.vulnerability_cache = {}
-        cache = request.app.state.vulnerability_cache
-    cache[result.search_id] = result
-    # Keep at most 20 cached results to stay lightweight.
-    if len(cache) > 20:
-        oldest_key = next(iter(cache))
-        del cache[oldest_key]
+    except SavedSearchUnavailable as error:
+        raise HTTPException(status_code=503, detail={"code": "DEMO_UNAVAILABLE", "message": str(error)}) from error
+    vulnerability_cache.put(result)
     return result
+
+
+@app.get("/api/v1/demo/vulnerability-search")
+def demo_vulnerability_evidence(search_id: str) -> dict:
+    if not SEARCH_ID.fullmatch(search_id):
+        raise HTTPException(status_code=422, detail="Supply a valid search ID.")
+    result = vulnerability_cache.get(search_id)
+    if result is None:
+        raise HTTPException(status_code=404, detail="This search result is no longer available. Run the grid again.")
+    return asdict(result)
 
 
 @app.get("/api/v1/demo/vulnerability-search/defaults")

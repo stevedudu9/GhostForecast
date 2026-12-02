@@ -24,8 +24,10 @@ Observed results, possible explanations, assumptions and recommendations have se
 
 `GET /api/v1/demo/investigator` accepts the bounded `question`, `priority`, `model`, `scenario` and `mode` query parameters. The response contains the resolved selection, answer, automated findings and an evidence map. Requests with unknown or duplicate parameters receive a validation error. The UI offers supported questions as guided choices.
 
+The vulnerability question also accepts a `search_id` from **Open in Investigator**. Search findings link to the exact computed cell. If the cell matches a frozen preset, it also links to the archived Survival matrix evidence. An expired search ID shows an unavailable state and directs the user back to the grid. [Production cache and scoring limits](DEPLOYMENT.md#vulnerability-search-in-production)
+
 The default mode is **Deterministic summary** and needs no API credentials. The optional server-side `ExplanationProvider` receives an allowlisted question ID and immutable, evidence-linked findings. It can select findings to prioritize by returning only a `finding_ids` array. The server checks the exact shape, IDs, bounds, and uniqueness, and renders its own verified sentences. Required findings stay visible. Provider failure or invalid output returns the deterministic order with a generic status message.
 
 An approved adapter can be supplied through FastAPI's `app.state.investigator_provider` or Starlette's `create_app(..., investigator_provider=...)`. An adapter must enforce its own deadline and manage credentials in the server environment. The browser sends identifiers only. This release uses the deterministic mode by default.
 
-The production image loads the verified matrix at startup and reads saved fold payloads for the requested audit. The Investigator was implemented and verified by Codex.
+The production image loads the verified matrix at startup and reads saved fold payloads for the requested audit. Codex implemented the original Investigator. Kiro implemented vulnerability-search findings and integration in `432664d`. Codex integrated and verified the production evidence links.
