@@ -1,0 +1,26 @@
+GhostForecast — Kiroween 2026 submission narration
+Target run time: 2:50–2:55. Timecodes are edit cues and are not spoken.
+
+[0:00–0:18] The forecasting problem
+A forecast can look excellent in a clean backtest and still fail when the data feed goes down. I built GhostForecast to make those weak spots visible before a real disruption. Let’s see what happens when the best clean forecast loses six hours of input.
+
+[0:18–0:38] Dataset and Backtest
+I start with hourly electricity demand from New England. GhostForecast compares five approaches: weekly Seasonal Naive, Auto E T S, Auto ARIMA, Light G B M, and Amazon Chronos-Bolt Small. Each model gets the same twenty-eight daily forecast origins and six hundred seventy-two scoring targets.
+
+[0:38–1:02] Clean versus outage
+On this benchmark, Chronos-Bolt Small had the lowest clean mean absolute error: six hundred seventy-six megawatts. Now I select a six-hour input outage. The observed scoring targets stay the same. Chronos’s error jumps to about sixteen hundred eleven megawatts. Its nominal ninety-percent intervals cover just forty-one percent of the outage targets.
+
+[1:02–1:26] Survival Matrix
+The Survival Matrix crosses five models with eight benchmark conditions. Chronos had the lowest worst-case error across the five nonzero presets, yet it exceeded the deterioration tolerance in four. Weekly Seasonal Naive handled the recent outages with lower absolute error. I can open any cell and trace the result to individual forecast leads.
+
+[1:26–1:58] Vulnerability Search
+Vulnerability Search scores a hundred seventy-five model, severity, and lead-window combinations. For Chronos, the smallest tested shock that breached tolerance was five percent across all twenty-four leads. Error rose by fifty-five percent. This outcome shock changes the simulated targets while leaving the saved forecasts in place. The hosted demo rescores precomputed evidence.
+
+[1:58–2:21] Investigator and limitations
+The Investigator explains the result using the underlying evidence and links back to the selected cell. These are controlled simulations on one retrospective benchmark. We assume a one-hour publication lag, and it’s unknown whether Chronos saw overlapping electricity data during pretraining.
+
+[2:21–2:43] Kiro contribution
+Kiro designed and implemented the original vulnerability-search milestone, including its statistical evaluator, tests, and interface. The root Kiro specifications and Git history show that work. Codex built the original app and integrated Chronos.
+
+[2:43–2:53] Close
+Try the free GhostForecast demo and inspect the evidence yourself. Break your forecasts before reality does.

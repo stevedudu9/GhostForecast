@@ -2,9 +2,9 @@
 
 **Break your forecasts before reality does.**
 
-GhostForecast is a forecast reliability lab for analysts who need to know how their forecasts behave when demand jumps or recent measurements disappear. This feature branch backtests five models, tests controlled disruptions, and makes every comparison inspectable down to one fold and one forecast lead.
+GhostForecast is a forecast reliability lab for analysts who need to know how their forecasts behave when demand jumps or recent measurements disappear. The five-model release tests controlled disruptions and makes every comparison inspectable down to one fold and one forecast lead.
 
-The hosted electricity demo remains on the four-model release. The Docker quickstart runs the five-model candidate from this branch, including Chronos-Bolt Small and Vulnerability search. No account or API key is needed. [Hosted electricity demo](https://ghostforecast-demo.onrender.com/)
+The electricity demo uses saved forecasts, including the results from Amazon Chronos-Bolt Small. Vulnerability search recomputes scores against that evidence. No account or API key is needed. The Docker quickstart reproduces the five-model release locally. [Hosted electricity demo](https://ghostforecast-demo.onrender.com/)
 
 ![Chronos-Bolt Backtest with pooled MAE, the selected UTC fold and calibrated intervals](docs/images/chronos-backtest.png)
 
@@ -35,7 +35,7 @@ The final evaluation scores 28 daily UTC origins and 24 forecast leads per origi
 | **Chronos-Bolt coverage fell from 82.59% clean to 40.77% in the six-hour outage**, against a nominal 90%. | [Clean coverage](http://127.0.0.1:8080/#survival?model=chronos_bolt&scenario=clean&metric=coverage) · [Outage coverage](http://127.0.0.1:8080/#survival?model=chronos_bolt&scenario=outage_recent_6h&metric=coverage) |
 | **AutoETS improved 27.01% from its own clean MAE** under the +25% outcome shock. Its stressed MAE was 1,822.39 MW, compared with Chronos-Bolt’s 1,356.94 MW. | [AutoETS evidence](http://127.0.0.1:8080/#survival?model=auto_ets&scenario=outcome_25) · [Chronos-Bolt evidence](http://127.0.0.1:8080/#survival?model=chronos_bolt&scenario=outcome_25) |
 
-Values above are rounded from the checked-in archive. The comparison is retrospective and the Chronos pretraining overlap is unknown. [Five-model methods, results and reproduction](docs/CHRONOS.md) · [Verified archive](release/demo-v1.zip)
+Values above are rounded from the checked-in archive. The evidence links in the table open the five-model Docker demo on localhost. The comparison is retrospective and the Chronos pretraining overlap is unknown. [Five-model methods, results and reproduction](docs/CHRONOS.md) · [Verified archive](release/demo-v1.zip)
 
 ## Run locally
 

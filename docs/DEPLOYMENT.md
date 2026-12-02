@@ -1,6 +1,6 @@
 # Reproducible demo deployment
 
-The Investigator reads the verified archive and uses the read-only demo endpoints. This branch adds Chronos evidence to the saved demo. The public service remains on the preceding four-model release. [Investigator guide](INVESTIGATOR.md)
+The Investigator reads the verified archive and uses the read-only demo endpoints. The five-model release adds saved Chronos-Bolt Small evidence without changing the public service’s demo-only runtime. [Investigator guide](INVESTIGATOR.md)
 
 The default `production` target serves the guided React demo, deterministic Investigator, Scenario Explorer and Vulnerability search. The explicit `live` target additionally serves the bounded custom workspace. Schema 2 contains five clean runs, 20 outage records, five calibration records and 126 saved API responses. The 24 original model records and their numerical results are byte-identical. The aggregate matrix and default search model list now include Chronos-Bolt Small. Both Docker images omit its local inference libraries and weights. [Submission release checklist](SUBMISSION.md)
 
@@ -102,7 +102,7 @@ docker compose -f compose.yaml up --build -d --wait
 Invoke-RestMethod http://127.0.0.1:8080/api/health
 ```
 
-For a future authorized Render rollback, select the verified four-model deploy at `1aad3cb7badca8101dec302019cf5b7c98397e09` with bundle SHA-256 `4d1e32a4c7dd3aa03e9a6fa066f749e9bc9036824d1fd049c0f5baa7c28c8d69`. The older pre-search checkpoint `3b9edb4` remains available with its own archive and digest. Roll back the image, source and bundle together. Verify `/api/health` and a saved benchmark response after rollback. [Render rollbacks](https://render.com/docs/rollbacks)
+For a future authorized Render rollback, restore `DEMO_BUNDLE_SHA256` to `4d1e32a4c7dd3aa03e9a6fa066f749e9bc9036824d1fd049c0f5baa7c28c8d69` with **Save only**, then select the verified four-model deploy at `1aad3cb7badca8101dec302019cf5b7c98397e09`. The older pre-search checkpoint `3b9edb4` remains available with its own archive and digest. Roll back the image, source and bundle together. Verify `/api/health` and a saved benchmark response after rollback. [Render rollbacks](https://render.com/docs/rollbacks)
 
 ## Deploy on Render Free
 
@@ -119,7 +119,9 @@ For a future authorized Render rollback, select the verified four-model deploy a
 
 2. **Review the existing Free service.** In the Render Dashboard confirm `ghostforecast-demo` uses the intended GitHub repository, `main`, the root `render.yaml` and the **Free** plan. For a fresh setup, use **New → Blueprint** and review the proposed service and usage limits before applying it. [Blueprint settings](https://render.com/docs/blueprint-spec) · [Free usage limits](https://render.com/docs/free)
 
-3. **Deploy the selected commit after approval.** Confirm the Free plan and sync the candidate’s `DEMO_BUNDLE_SHA256` from the Blueprint before selecting the commit. Expect the Chronos build to report 30 verified records and 126 API responses. The service listens on `0.0.0.0:10000` and exposes `/api/health`. The app adds the exact platform-provided `RENDER_EXTERNAL_HOSTNAME` to its host allowlist. Auto-deploy is off. [Docker build variables](https://render.com/docs/docker#environment-variable-translation) · [Render default environment variables](https://render.com/docs/environment-variables) · [HTTP health checks](https://render.com/docs/health-checks)
+3. **Deploy the reviewed commit after approval.** Keep the existing service on Free and the default `production` Docker target. Set its `DEMO_BUNDLE_SHA256` to `c7ce07d674e06625c300f5b760c845cdc318f08b6f181837413bc5d45b74e626`, choose **Save only**, and use **Manual Deploy → Deploy a specific commit**. Expect 30 verified records and 126 saved API responses. The service listens on `0.0.0.0:10000` and exposes `/api/health`. Keep Auto-Deploy off. [Render environment variables](https://render.com/docs/configure-environment-variables) · [Manual deploys](https://render.com/docs/deploys#manually-deploying)
+
+4. **Verify the live release.** Check the deployed commit in Render and require HTTP 200 from `/api/health`. Open all five models, verify 40 Survival Matrix cells and 175 default Vulnerability Search cells, and follow the Chronos evidence link on desktop and mobile. If a live check fails, restore the four-model checkpoint and its matching digest from the rollback section.
 
 4. **Verify the public demo.** Open the HTTPS health endpoint, run the guided demo, and preview and confirm a Scenario Explorer run. Open **Vulnerability**, run the default grid, then follow the Investigator link and a search-cell evidence link. Confirm the demo uses saved evidence and exposes no live CSV entry. Render Free can sleep after 15 minutes without traffic. Verify the warm app before a live walkthrough. [Render Free behavior](https://render.com/docs/free)
 
