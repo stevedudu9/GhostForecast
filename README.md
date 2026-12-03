@@ -4,9 +4,11 @@
 
 GhostForecast is a forecast reliability lab for analysts who need to know how their forecasts behave when demand jumps or recent measurements disappear. The five-model release tests controlled disruptions and makes every comparison inspectable down to one fold and one forecast lead.
 
-The electricity demo uses saved forecasts, including the results from Amazon Chronos-Bolt Small. Vulnerability search recomputes scores against that evidence. No account or API key is needed. The Docker quickstart reproduces the five-model release locally. [Hosted electricity demo](https://ghostforecast-demo.onrender.com/)
+The electricity demo uses saved forecasts, including the results from Amazon Chronos-Bolt Small. Vulnerability search recomputes scores against that evidence. No account or API key is needed. The Docker quickstart reproduces the five-model release locally.
 
-![Chronos-Bolt Backtest with pooled MAE, the selected UTC fold and calibrated intervals](docs/images/chronos-backtest.png)
+**[Try the live demo](https://ghostforecast-demo.onrender.com/)** · **[Get the 2:53 walkthrough and subtitles](https://github.com/stevedudu9/GhostForecast/releases/tag/v1.0.0)**
+
+[![GhostForecast demo thumbnail showing interval coverage falling from 82.59% to 40.77% during a six-hour outage](docs/images/demo-thumbnail.png)](https://github.com/stevedudu9/GhostForecast/releases/tag/v1.0.0)
 
 ## Take the guided demo
 
@@ -16,6 +18,8 @@ The electricity demo uses saved forecasts, including the results from Amazon Chr
 4. **Survival matrix** — Compare presets and switch from MAE to coverage. Open a cell to inspect exact scored values.
 5. **Investigator** — Choose a question or recommendation priority and follow the evidence links. The default uses deterministic statistical rules.
 6. **Scenario explorer** — Try “Increase targets by 15% on leads 7–12.” Review the structured preview and confirm before scoring.
+
+![Chronos-Bolt Backtest with pooled MAE, the selected UTC fold and calibrated intervals](docs/images/chronos-backtest.png)
 
 ![Mobile vulnerability evidence showing the selected Chronos-Bolt search cell and its computed scores](docs/images/chronos-search-mobile.png)
 
